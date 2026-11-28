@@ -38,13 +38,13 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import plataforma
     from cli import servicio_pdf
-    from config import RAIZ
+    from nucleo import plataforma  # type: ignore[import-not-found]
+    from nucleo.config import RAIZ  # type: ignore[import-not-found]
 else:
-    from . import plataforma
     from .cli import servicio_pdf
-    from .config import RAIZ
+    from .nucleo import plataforma
+    from .nucleo.config import RAIZ
 
 PLANTILLAS = RAIZ / "plantillas"
 MATERIAS = RAIZ / "materias"

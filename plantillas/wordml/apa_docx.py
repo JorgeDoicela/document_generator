@@ -52,37 +52,37 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import config
-    import openxml_utils as _oxml
-    from bibliografia import (
+if __package__ in (None, "") or "." not in __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from nucleo import config  # type: ignore[import-not-found]
+    from nucleo.bibliografia import (  # type: ignore[import-not-found]
         ESTILOS_CITACION,  # noqa: F401
         Bibliografia,
     )
-    from bibliografia import clave_alfabetica as _clave_alfabetica
-    from motor_base import (
+    from nucleo.bibliografia import clave_alfabetica as _clave_alfabetica  # type: ignore[import-not-found]
+    from nucleo.motor_base import (  # type: ignore[import-not-found]
         PREFIJO_MARCA,
         SUFIJO_TRANSVERSAL,
         marcar_elemento,
         normalizar_criterios,
         registrar_motor,
     )
+    from wordml import openxml_utils as _oxml  # type: ignore[import-not-found]
 else:
-    from . import config
-    from . import openxml_utils as _oxml
-    from .bibliografia import (
+    from ..nucleo import config
+    from ..nucleo.bibliografia import (
         ESTILOS_CITACION,  # noqa: F401
         Bibliografia,
     )
-    from .bibliografia import clave_alfabetica as _clave_alfabetica
-    from .motor_base import (
+    from ..nucleo.bibliografia import clave_alfabetica as _clave_alfabetica
+    from ..nucleo.motor_base import (
         PREFIJO_MARCA,
         SUFIJO_TRANSVERSAL,
         marcar_elemento,
         normalizar_criterios,
         registrar_motor,
     )
+    from . import openxml_utils as _oxml
 
 
 # Constantes públicas leídas dinámicamente mediante __getattr__
@@ -161,11 +161,11 @@ def nombre_entregable(base, extension=".docx", *, tarea=None, grupo=None, sufijo
 
     if tarea is not None:
         try:
-            if __package__ in (None, ""):
-                sys.path.insert(0, str(Path(__file__).resolve().parent))
-                import ficha
+            if __package__ in (None, "") or "." not in __package__:
+                sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+                from auditoria import ficha  # type: ignore[import-not-found]
             else:
-                from . import ficha
+                from ..auditoria import ficha
             t_obj = ficha.leer_tarea(Path(tarea))
             if t_obj.es_grupal:
                 suf = grupo or t_obj.grupo or _cfg().get("GRUPO_DEFECTO") or suf
@@ -686,9 +686,9 @@ def tabla(doc, numero, descripcion, encabezados, filas, anchos=None, estilo=None
     que dos tablas seguidas no se fusionen (LibreOffice se cuelga con eso).
     """
     try:
-        from plantillas.tablas_docx import EstilosTabla, resolver_estilo_tabla, tabla_estilizada
+        from .tablas_docx import EstilosTabla, resolver_estilo_tabla, tabla_estilizada
     except ImportError:
-        from tablas_docx import (  # type: ignore[no-redef]
+        from wordml.tablas_docx import (  # type: ignore[import-not-found,no-redef]
             EstilosTabla,
             resolver_estilo_tabla,
             tabla_estilizada,
@@ -786,10 +786,10 @@ def _extraer_tema_de_texto(texto_fmt: str) -> str:
     if fmt_lower.endswith(".json") and Path(fmt_limpio).is_file():
         return fmt_limpio
     try:
-        if __package__ in (None, ""):
-            import temas as temas_mod
+        if __package__ in (None, "") or "." not in __package__:
+            from estilos import temas as temas_mod  # type: ignore[import-not-found]
         else:
-            from . import temas as temas_mod
+            from ..estilos import temas as temas_mod
         for nombre_tema in sorted(temas_mod.listar_temas(), key=len, reverse=True):
             if nombre_tema == "apa7":
                 continue
@@ -860,11 +860,11 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
     fmt_materia = ""
     if tarea is not None:
         try:
-            if __package__ in (None, ""):
-                sys.path.insert(0, str(Path(__file__).resolve().parent))
-                import ficha
+            if __package__ in (None, "") or "." not in __package__:
+                sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+                from auditoria import ficha  # type: ignore[import-not-found]
             else:
-                from . import ficha
+                from ..auditoria import ficha
             t_obj = ficha.leer_tarea(Path(tarea))
             docente = docente or t_obj.materia.docente
             fecha = fecha or t_obj.fecha
@@ -890,10 +890,10 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
     institucion = institucion or cfg_actual["INSTITUCION"]
     carrera = carrera or cfg_actual["CARRERA"]
 
-    if __package__ in (None, ""):
-        import ficha as _ficha_mod
+    if __package__ in (None, "") or "." not in __package__:
+        from auditoria import ficha as _ficha_mod  # type: ignore[import-not-found]
     else:
-        from . import ficha as _ficha_mod
+        from ..auditoria import ficha as _ficha_mod
 
     es_grupal, grupo, lista_integrantes = _ficha_mod.normalizar_autoria(
         modalidad=modalidad,
@@ -911,14 +911,14 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
 
     if usar_tematico:
         doc = Document()
-        if __package__ in (None, ""):
-            import bloques as bloques_mod
-            import formato_institucional as fmt_inst
-            import temas as temas_mod
+        if __package__ in (None, "") or "." not in __package__:
+            from estilos import temas as temas_mod  # type: ignore[import-not-found]
+            from wordml import bloques as bloques_mod  # type: ignore[import-not-found]
+            from wordml import formato_institucional as fmt_inst  # type: ignore[import-not-found]
         else:
+            from ..estilos import temas as temas_mod
             from . import bloques as bloques_mod
             from . import formato_institucional as fmt_inst
-            from . import temas as temas_mod
 
         tema_obj = temas_mod.cargar_tema(tema_solicitado)
         _estilos(doc, tema=tema_obj)

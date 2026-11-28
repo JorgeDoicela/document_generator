@@ -13,18 +13,18 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import apa_docx
-    import bloques
-    import formato_institucional as fmt_inst
-    import omml
-    import plataforma
-    import temas as temas_mod
-    import visual
+if __package__ in (None, "") or "." not in __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from estilos import temas as temas_mod  # type: ignore[import-not-found]
+    from graficos import visual  # type: ignore[import-not-found]
+    from nucleo import plataforma  # type: ignore[import-not-found]
+    from wordml import apa_docx, bloques, omml  # type: ignore[import-not-found]
+    from wordml import formato_institucional as fmt_inst  # type: ignore[import-not-found]
 else:
-    from . import apa_docx, bloques, omml, plataforma, visual
-    from . import formato_institucional as fmt_inst
+    from ..graficos import visual
+    from ..nucleo import plataforma
+    from ..wordml import apa_docx, bloques, omml
+    from ..wordml import formato_institucional as fmt_inst
     from . import temas as temas_mod
 
 DIR_PREVIEWS = temas_mod.DIR_TEMAS / ".previews"

@@ -21,9 +21,9 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 
-if __package__ in (None, ""):
+if __package__ in (None, "") or "." not in __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import temas
+    import temas  # type: ignore[import-not-found]
 else:
     from . import temas
 

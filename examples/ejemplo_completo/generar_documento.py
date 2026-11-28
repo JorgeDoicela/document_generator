@@ -19,7 +19,7 @@ if str(RAIZ) not in sys.path:
 
 from plantillas import apa_docx, bloques, omml  # noqa: E402
 from plantillas import formato_institucional as inst  # noqa: E402
-from plantillas.visual import EstilosTabla, Temas, bloque_codigo_word  # noqa: E402
+from plantillas.graficos.visual import EstilosTabla, Temas, bloque_codigo_word  # noqa: E402
 
 
 def construir_documento(salida: Path | None = None) -> Path:

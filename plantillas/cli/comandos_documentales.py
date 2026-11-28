@@ -11,29 +11,21 @@ if _PLANTILLAS_DIR not in sys.path:
     sys.path.insert(0, _PLANTILLAS_DIR)
 
 if __package__ and "." in __package__:
-    from .. import (
-        backend_latex,
-        backend_typst,
-        ficha,
-        ir_documento,
-        markdown_docx,
-        plataforma,
-        verificador_citas,
-    )
-    from .. import comprobar as comp
-    from .. import esqueleto as esq
-    from .. import rubrica as rub
+    from ..auditoria import comprobar as comp
+    from ..auditoria import esqueleto as esq
+    from ..auditoria import ficha, verificador_citas
+    from ..auditoria import rubrica as rub
+    from ..backends import backend_latex, backend_typst
+    from ..nucleo import ir_documento, plataforma
+    from ..wordml import markdown_docx
 else:
-    import backend_latex  # type: ignore[no-redef]
-    import backend_typst  # type: ignore[no-redef]
-    import comprobar as comp  # type: ignore[no-redef]
-    import esqueleto as esq  # type: ignore[no-redef]
-    import ficha  # type: ignore[no-redef]
-    import ir_documento  # type: ignore[no-redef]
-    import markdown_docx  # type: ignore[no-redef]
-    import plataforma  # type: ignore[no-redef]
-    import rubrica as rub  # type: ignore[no-redef]
-    import verificador_citas  # type: ignore[no-redef]
+    from auditoria import comprobar as comp  # type: ignore[no-redef]
+    from auditoria import esqueleto as esq  # type: ignore[no-redef]
+    from auditoria import ficha, verificador_citas  # type: ignore[no-redef]
+    from auditoria import rubrica as rub  # type: ignore[no-redef]
+    from backends import backend_latex, backend_typst  # type: ignore[no-redef]
+    from nucleo import ir_documento, plataforma  # type: ignore[no-redef]
+    from wordml import markdown_docx  # type: ignore[no-redef]
 
 
 

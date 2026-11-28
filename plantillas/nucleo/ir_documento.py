@@ -16,13 +16,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import bibliografia as bib_mod
-    import rubrica as rub
+if __package__ in (None, "") or "." not in __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from auditoria import rubrica as rub  # type: ignore[import-not-found]
+    from nucleo import bibliografia as bib_mod  # type: ignore[import-not-found]
 else:
+    from ..auditoria import rubrica as rub
     from . import bibliografia as bib_mod
-    from . import rubrica as rub
 
 _TITULOS_REF = {"referencias", "referencias bibliograficas", "bibliografia", "references"}
 _RE_HEADING = re.compile(r"^(#{1,5})\s+(.+?)\s*$")

@@ -9,8 +9,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "plantillas"))
 
-import apa_docx  # noqa: E402
-import verificador_citas as vc  # noqa: E402
+from plantillas import apa_docx  # noqa: E402
+from plantillas import verificador_citas as vc  # noqa: E402
 
 
 class TestVerificadorCitas(unittest.TestCase):

@@ -401,10 +401,11 @@ def analizar_ir(doc_ir: object) -> Analisis:
     Produce el mismo objeto `Analisis` que `analizar(docx)` para reutilizar
     íntegramente `cruzar()`, `Informe` y `actualizar_tarea()`.
     """
-    if __package__ in (None, ""):
-        import ir_documento as ir_mod  # type: ignore[import-not-found]
+    if __package__ in (None, "") or "." not in __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from nucleo import ir_documento as ir_mod  # type: ignore[import-not-found]
     else:
-        from . import ir_documento as ir_mod
+        from ..nucleo import ir_documento as ir_mod
 
     if not isinstance(doc_ir, ir_mod.DocumentoIR):
         raise TypeError("Se esperaba una instancia de ir_documento.DocumentoIR.")
@@ -693,10 +694,11 @@ def comprobar(carpeta: Path, docx: Path | None = None, hoy: datetime.date | None
             and artefacto_cientifico.suffix.lower() in (".tex", ".typ")
             and doc_md.is_file()
         ):
-            if __package__ in (None, ""):
-                import ir_documento as ir_mod  # type: ignore[import-not-found]
+            if __package__ in (None, "") or "." not in __package__:
+                sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+                from nucleo import ir_documento as ir_mod  # type: ignore[import-not-found]
             else:
-                from . import ir_documento as ir_mod
+                from ..nucleo import ir_documento as ir_mod
             doc_ir = ir_mod.parsear_archivo_markdown(doc_md)
             return comprobar_ir(carpeta, doc_ir, artefacto=artefacto_cientifico, hoy=hoy)
 

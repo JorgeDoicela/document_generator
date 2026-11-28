@@ -314,9 +314,12 @@ def tabla_academica(
 ) -> Any:
     """Genera una tabla editorial con layout fijo (w:tblLayout='fixed') y anchos proporcionales."""
     try:
-        from plantillas.tablas_docx import resolver_estilo_tabla, tabla_estilizada
+        from .tablas_docx import resolver_estilo_tabla, tabla_estilizada
     except ImportError:
-        from tablas_docx import resolver_estilo_tabla, tabla_estilizada  # type: ignore[no-redef]
+        from wordml.tablas_docx import (  # type: ignore[import-not-found,no-redef]
+            resolver_estilo_tabla,
+            tabla_estilizada,
+        )
 
     f_activa = fuente or _fuente_de_doc(doc, "Arial")
     defecto_activo = estilo_defecto or _estilo_tabla_de_doc(doc, "grid")

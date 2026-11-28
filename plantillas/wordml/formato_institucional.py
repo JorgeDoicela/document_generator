@@ -15,32 +15,33 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import bloques
-    import config
-    import omml
-    import openxml_utils as _oxml
-    import temas
-    from bibliografia import Bibliografia
-    from motor_base import (
+if __package__ in (None, "") or "." not in __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from estilos import temas  # type: ignore[import-not-found]
+    from nucleo import config  # type: ignore[import-not-found]
+    from nucleo.bibliografia import Bibliografia  # type: ignore[import-not-found]
+    from nucleo.motor_base import (  # type: ignore[import-not-found]
         PREFIJO_MARCA,
         SUFIJO_TRANSVERSAL,
         marcar_elemento,
         normalizar_criterios,
         registrar_motor,
     )
+    from wordml import bloques, omml  # type: ignore[import-not-found]
+    from wordml import openxml_utils as _oxml  # type: ignore[import-not-found]
 else:
-    from . import bloques, config, omml, temas
-    from . import openxml_utils as _oxml
-    from .bibliografia import Bibliografia
-    from .motor_base import (
+    from ..estilos import temas
+    from ..nucleo import config
+    from ..nucleo.bibliografia import Bibliografia
+    from ..nucleo.motor_base import (
         PREFIJO_MARCA,
         SUFIJO_TRANSVERSAL,
         marcar_elemento,
         normalizar_criterios,
         registrar_motor,
     )
+    from . import bloques, omml
+    from . import openxml_utils as _oxml
 
 TemaRef = Union[str, Path, temas.TemaDocumental]
 
@@ -237,10 +238,10 @@ def aplicar_portada(
 
     if tarea is not None:
         try:
-            if __package__ in (None, ""):
-                import ficha
+            if __package__ in (None, "") or "." not in __package__:
+                from auditoria import ficha  # type: ignore[import-not-found]
             else:
-                from . import ficha
+                from ..auditoria import ficha
             t_obj = ficha.leer_tarea(Path(tarea))
             if docente is None and t_obj.materia.docente:
                 docente = t_obj.materia.docente
@@ -253,10 +254,10 @@ def aplicar_portada(
         except Exception:
             pass
 
-    if __package__ in (None, ""):
-        import ficha as _ficha_mod
+    if __package__ in (None, "") or "." not in __package__:
+        from auditoria import ficha as _ficha_mod  # type: ignore[import-not-found]
     else:
-        from . import ficha as _ficha_mod
+        from ..auditoria import ficha as _ficha_mod
 
     integ_arg: str | list[str] | tuple[str, ...] | None = (
         list(integrantes) if isinstance(integrantes, Sequence) and not isinstance(integrantes, str) else integrantes

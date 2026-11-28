@@ -12,12 +12,13 @@ if _PLANTILLAS_DIR not in sys.path:
     sys.path.insert(0, _PLANTILLAS_DIR)
 
 if __package__ and "." in __package__:
-    from .. import ficha, plataforma
-    from ..config import ConfigError, cargar, cargar_o_salir
+    from ..auditoria import ficha
+    from ..nucleo import plataforma
+    from ..nucleo.config import ConfigError, cargar, cargar_o_salir
 else:
-    import ficha  # type: ignore[no-redef]
-    import plataforma  # type: ignore[no-redef]
-    from config import ConfigError, cargar, cargar_o_salir  # type: ignore[no-redef]
+    from auditoria import ficha  # type: ignore[no-redef]
+    from nucleo import plataforma  # type: ignore[no-redef]
+    from nucleo.config import ConfigError, cargar, cargar_o_salir  # type: ignore[no-redef]
 
 
 
@@ -264,9 +265,9 @@ def cmd_marcar(args, carpeta_tarea_fn: Callable[[str], Path], ruta_relativa_fn: 
     t = ficha.leer_tarea(carpeta)
     if args.estado in ("lista", "entregada") and not getattr(args, "forzar", False):
         if __package__ and "." in __package__:
-            from .. import comprobar as comp
+            from ..auditoria import comprobar as comp
         else:
-            import comprobar as comp  # type: ignore[no-redef]
+            from auditoria import comprobar as comp  # type: ignore[no-redef]
         inf = comp.comprobar(carpeta)
         if not inf.ok:
             comp.imprimir(inf, carpeta)

@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-sys.path.insert(0, str(AQUI.parents[2] / "plantillas"))  # materias/<materia>/<tarea>/
-from apa_docx import *  # noqa: E402,F403
+sys.path.insert(0, str(AQUI.parents[2]))  # raíz del repositorio
+from plantillas.wordml.apa_docx import *  # noqa: E402,F403
 
 SALIDA = AQUI / nombre_entregable("{base}", tarea=AQUI)
 

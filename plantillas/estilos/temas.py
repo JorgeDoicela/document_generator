@@ -17,11 +17,11 @@ from typing import Dict, List, Optional, Tuple, Union
 
 from docx.shared import RGBColor
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from config import RAIZ
+if __package__ in (None, "") or "." not in __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from nucleo.config import RAIZ  # type: ignore[import-not-found]
 else:
-    from .config import RAIZ
+    from ..nucleo.config import RAIZ
 
 DIR_TEMAS = RAIZ / "themes"
 DIR_TEMAS_LOCALES = DIR_TEMAS / "local"

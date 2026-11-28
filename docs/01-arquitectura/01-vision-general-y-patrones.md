@@ -80,26 +80,21 @@ El software está desacoplado en componentes con responsabilidades bien delimita
 | `cli/comandos_temas.py` | Controladores de gestión de temas documentales, vistas previas y catálogo de estilos. | `cmd_temas()`, `cmd_estilos()` |
 | `cli/servicio_pdf.py` | Aislamiento de procesos LibreOffice headless (perfil temporal por ejecución) y conversión. | `convertir_pdf()`, `buscar_libreoffice()` |
 | `cli/tablas.py` | Visualización tabular y estado agregado de tareas. | `cmd_estado()` |
-| `motor_base.py` | Protocolo base abstracto y catálogo de motores documentales. | `BaseDocumentEngine`, `registrar_motor()`, `obtener_motor()`, `marcar_elemento()` |
-| `apa_docx.py` | Motor de maquetación bajo el estándar formal APA 7 (`MotorAPA7`). | `nuevo_documento()`, `titulo()`, `parrafo()`, `referencias()` |
-| `bibliografia.py` | Gestor bibliográfico multi-estilo desacoplado (APA 7, IEEE y Vancouver). | `Bibliografia`, `ESTILOS_CITACION` |
-| `formato_institucional.py` | Motor configurable por temas JSON (`MotorInstitucional`). | `nuevo_documento_tematico()`, `titulo_seccion()`, `marcar_transversal()` |
-| `ir_documento.py` | Representación Intermedia tipada (`DocumentoIR`) y parser Markdown/YAML único. | `parsear_markdown()`, `parsear_archivo_markdown()`, `extraer_frontmatter()` |
-| `markdown_docx.py` | Backend declarativo IR hacia WordML (`.docx`). | `compilar_markdown()`, `compilar_ir_a_docx()` |
-| `backend_latex.py` | Backend científico IR hacia LaTeX (`.tex` + `.bib` + compilación opcional `tectonic`/`xelatex`). | `renderizar_latex()`, `compilar_ir_a_latex()` |
-| `backend_typst.py` | Backend científico IR hacia Typst (`.typ` + `.bib` + compilación PDF instantánea). | `renderizar_typst()`, `compilar_ir_a_typst()` |
-| `temas.py` / `extractor_tema.py` | Presets oficiales `apa7` y `paper`, carga JSON (`themes/` y `themes/local/`) y extracción automática desde `.docx`. | `cargar_tema()`, `listar_temas()`, `extraer_tema_desde_docx()` |
-| `preview_tema.py` | Generación de vistas previas de temas y catálogo visual comparativo de estilos. | `generar_preview_tema()`, `generar_catalogo_estilos()`, `obtener_catalogo_estilos()` |
-| `omml.py` / `bloques.py` / `openxml_utils.py` | Ecuaciones matemáticas OMML vectoriales, bloques editoriales universales y helpers OpenXML idempotentes. | `formula_bloque()`, `parrafo_estructurado()`, `enunciado_formal()`, `tabla_academica()`, `fijar_fuente_run()` |
-| `tablas_docx.py` / `visual.py` | Tablas fijas APA/Grid y bloques de código WordML (sin `Pillow`) + renderizado gráfico 300 DPI. | `tabla_estilizada()`, `bloque_codigo_word()`, `renderizar_terminal()`, `dibujar_tarjeta_academica()` |
-| `rubrica.py` | Extracción de rúbricas desde DOCX, normalización y cálculo de pesos. | `leer()`, `importar_docx()`, `escribir()` |
-| `esqueleto.py` | Generación de plantillas de código ponderadas según rúbrica. | `aplicar()`, `bloque()` |
-| `comprobar.py` | Motor de auditoría estática sobre WordML y agregación global. | `analizar()`, `comprobar()`, `auditar_todo()` |
-| `verificador_citas.py` | Verificación real en línea de DOIs (Crossref), URLs (HTTP) y metadatos (OpenAlex/OpenLibrary). | `verificar_docx()`, `verificar_referencias()`, `imprimir_informe()` |
-| `ficha.py` | Parseo bidireccional de `TAREA.md`/`MATERIA.md` y normalización de autoría. | `leer_tarea()`, `marcar_estado()`, `normalizar_autoria()` |
-| `config.py` | Resolución dinámica de workspace (`.env` / `DOCUMENT_GENERATOR_HOME`) y validación. | `cargar()`, `cargar_o_salir()`, `resolver_raiz()`, `archivo_env()` |
-| `plataforma.py` | Abstracción multiplataforma (UTF-8, LibreOffice, fuentes, rutas de usuario y procesos). | `buscar_libreoffice()`, `directorio_descargas()`, `terminar_arbol_procesos()` |
-| `fuentes_comunes.py` | Catálogo canónico de fuentes pre-validadas en APA 7. | `FUENTES_CARRERA`, `cargar_en_bibliografia()` |
+| `nucleo/motor_base.py` | Protocolo base abstracto y catálogo de motores documentales. | `BaseDocumentEngine`, `registrar_motor()`, `obtener_motor()`, `marcar_elemento()` |
+| `nucleo/bibliografia.py` / `nucleo/fuentes_comunes.py` | Gestor bibliográfico multi-estilo (APA 7, IEEE, Vancouver) y catálogo de fuentes pre-validadas. | `Bibliografia`, `ESTILOS_CITACION`, `cargar_en_bibliografia()` |
+| `nucleo/ir_documento.py` | Representación Intermedia tipada (`DocumentoIR`) y parser Markdown/YAML único. | `parsear_markdown()`, `parsear_archivo_markdown()`, `extraer_frontmatter()` |
+| `nucleo/config.py` / `nucleo/plataforma.py` | Resolución dinámica de workspace (`.env` / `DOCUMENT_GENERATOR_HOME`) y abstracción multiplataforma (LibreOffice, TinyTeX/LaTeX, Typst, procesos). | `cargar()`, `resolver_raiz()`, `buscar_libreoffice()`, `listar_compiladores_latex()`, `buscar_typst()` |
+| `wordml/apa_docx.py` | Motor de maquetación bajo el estándar formal APA 7 (`MotorAPA7`). | `nuevo_documento()`, `titulo()`, `parrafo()`, `referencias()` |
+| `wordml/formato_institucional.py` | Motor configurable por temas JSON (`MotorInstitucional`). | `nuevo_documento_tematico()`, `titulo_seccion()`, `marcar_transversal()` |
+| `wordml/markdown_docx.py` | Backend declarativo IR hacia WordML (`.docx`). | `compilar_markdown()`, `compilar_ir_a_docx()` |
+| `wordml/omml.py` / `wordml/bloques.py` / `wordml/openxml_utils.py` / `wordml/tablas_docx.py` | Ecuaciones OMML vectoriales, bloques editoriales, helpers OpenXML y tablas fijas APA/Grid sin `Pillow`. | `formula_bloque()`, `parrafo_estructurado()`, `enunciado_formal()`, `tabla_estilizada()` |
+| `backends/backend_latex.py` | Backend científico IR hacia LaTeX (`.tex` + `.bib` + fallback en cadena `xelatex`/`lualatex`/`pdflatex`/`tectonic`). | `renderizar_latex()`, `compilar_ir_a_latex()` |
+| `backends/backend_typst.py` | Backend científico IR hacia Typst (`.typ` + `.bib` + compilación PDF instantánea). | `renderizar_typst()`, `compilar_ir_a_typst()` |
+| `estilos/temas.py` / `estilos/extractor_tema.py` / `estilos/preview_tema.py` | Presets oficiales `apa7` y `paper`, carga JSON (`themes/` y `themes/local/`), extracción desde `.docx` y catálogo visual. | `cargar_tema()`, `listar_temas()`, `extraer_tema_desde_docx()`, `generar_preview_tema()` |
+| `graficos/visual.py` | Renderizado gráfico 300 DPI (terminales CLI y tarjetas académicas sobrias). | `renderizar_terminal()`, `dibujar_tarjeta_academica()` |
+| `auditoria/rubrica.py` / `auditoria/esqueleto.py` / `auditoria/ficha.py` | Extracción de rúbricas, esqueletos ponderados y parseo bidireccional de `TAREA.md`/`MATERIA.md`. | `leer()`, `importar_docx()`, `aplicar()`, `leer_tarea()`, `normalizar_autoria()` |
+| `auditoria/comprobar.py` | Auditoría estática sobre WordML y sobre `DocumentoIR` (agnóstica del motor) + auditoría global. | `analizar()`, `comprobar()`, `comprobar_ir()`, `buscar_artefacto()`, `auditar_todo()` |
+| `auditoria/verificador_citas.py` | Verificación real en línea de DOIs (Crossref), URLs (HTTP) y metadatos (OpenAlex/OpenLibrary). | `verificar_docx()`, `verificar_ir()`, `verificar_markdown()`, `imprimir_informe()` |
 
 ---
 

@@ -19,20 +19,19 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import apa_docx
-    import bloques
-    import config
-    import formato_institucional as fmt_inst
-    import ir_documento as ir_mod
-    import omml
-    import temas as temas_mod
+if __package__ in (None, "") or "." not in __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from estilos import temas as temas_mod  # type: ignore[import-not-found]
+    from nucleo import config  # type: ignore[import-not-found]
+    from nucleo import ir_documento as ir_mod  # type: ignore[import-not-found]
+    from wordml import apa_docx, bloques, omml  # type: ignore[import-not-found]
+    from wordml import formato_institucional as fmt_inst  # type: ignore[import-not-found]
 else:
-    from . import apa_docx, bloques, config, omml
+    from ..estilos import temas as temas_mod
+    from ..nucleo import config
+    from ..nucleo import ir_documento as ir_mod
+    from . import apa_docx, bloques, omml
     from . import formato_institucional as fmt_inst
-    from . import ir_documento as ir_mod
-    from . import temas as temas_mod
 
 # Re-exportación de compatibilidad para tests y consumidores directos
 extraer_frontmatter = ir_mod.extraer_frontmatter

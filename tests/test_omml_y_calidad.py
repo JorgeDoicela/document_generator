@@ -10,18 +10,18 @@ from docx import Document
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "plantillas"))
 
-import comprobar  # noqa: E402
-from bloques import (  # noqa: E402
+from plantillas import comprobar  # noqa: E402
+from plantillas.graficos.visual import _calcular_anchos_proporcionales, tabla_estilizada  # noqa: E402
+from plantillas.wordml.bloques import (  # noqa: E402
     caja_captura_evidencia,
     enunciado_formal,
 )
-from omml import (  # noqa: E402
+from plantillas.wordml.omml import (  # noqa: E402
     dividir_formula_larga,
     formula_bloque,
     normalizar_latex_a_unicode,
     texto_a_omml,
 )
-from visual import _calcular_anchos_proporcionales, tabla_estilizada  # noqa: E402
 
 
 class TestOmmlYCalidadDocumental(unittest.TestCase):

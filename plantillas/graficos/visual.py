@@ -12,10 +12,10 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from PIL import Image, ImageDraw, ImageFont
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import plataforma
-    from tablas_docx import (  # noqa: F401
+if __package__ in (None, "") or "." not in __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from nucleo import plataforma  # type: ignore[import-not-found]
+    from wordml.tablas_docx import (  # type: ignore[import-not-found]  # noqa: F401
         EstilosTabla,
         Temas,
         _calcular_anchos_proporcionales,
@@ -28,8 +28,8 @@ if __package__ in (None, ""):
         tabla_estilizada,
     )
 else:
-    from . import plataforma
-    from .tablas_docx import (  # noqa: F401
+    from ..nucleo import plataforma
+    from ..wordml.tablas_docx import (  # noqa: F401
         EstilosTabla,
         Temas,
         _calcular_anchos_proporcionales,

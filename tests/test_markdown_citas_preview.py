@@ -13,11 +13,13 @@ from docx import Document
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "plantillas"))
 
-import apa_docx  # noqa: E402
-import comprobar as comp  # noqa: E402
-import markdown_docx  # noqa: E402
-import preview_tema  # noqa: E402
-import temas as temas_mod  # noqa: E402
+from plantillas import (  # noqa: E402
+    apa_docx,
+    markdown_docx,
+    preview_tema,  # noqa: E402
+)
+from plantillas import comprobar as comp  # noqa: E402
+from plantillas import temas as temas_mod  # noqa: E402
 
 
 class TestEstilosCitacion(unittest.TestCase):

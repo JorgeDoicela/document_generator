@@ -12,14 +12,13 @@ if _PLANTILLAS_DIR not in sys.path:
     sys.path.insert(0, _PLANTILLAS_DIR)
 
 if __package__ and "." in __package__:
-    from .. import extractor_tema, preview_tema
-    from .. import temas as temas_mod
+    from ..estilos import extractor_tema, preview_tema
+    from ..estilos import temas as temas_mod
     from . import servicio_pdf
 else:
-    import extractor_tema  # type: ignore[no-redef]
-    import preview_tema  # type: ignore[no-redef]
-    import temas as temas_mod  # type: ignore[no-redef]
     from cli import servicio_pdf  # type: ignore[no-redef]
+    from estilos import extractor_tema, preview_tema  # type: ignore[no-redef]
+    from estilos import temas as temas_mod  # type: ignore[no-redef]
 
 
 def exportar_preview_pdf(rutas: list[Path], raiz: Path, *, conservar_docx: bool) -> None:

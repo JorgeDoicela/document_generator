@@ -10,13 +10,13 @@ if _PLANTILLAS_DIR not in sys.path:
     sys.path.insert(0, _PLANTILLAS_DIR)
 
 if __package__ and "." in __package__:
-    from .. import comprobar as comp
-    from .. import ficha
-    from .. import rubrica as rub
+    from ..auditoria import comprobar as comp
+    from ..auditoria import ficha
+    from ..auditoria import rubrica as rub
 else:
-    import comprobar as comp  # type: ignore[no-redef]
-    import ficha  # type: ignore[no-redef]
-    import rubrica as rub  # type: ignore[no-redef]
+    from auditoria import comprobar as comp  # type: ignore[no-redef]
+    from auditoria import ficha  # type: ignore[no-redef]
+    from auditoria import rubrica as rub  # type: ignore[no-redef]
 
 
 

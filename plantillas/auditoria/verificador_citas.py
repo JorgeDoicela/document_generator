@@ -605,10 +605,11 @@ def verificar_markdown(
     max_workers: int = 4,
 ) -> InformeVerificacionCitas:
     """Parsea un archivo `.md` y verifica en línea sus referencias declaradas en el frontmatter."""
-    if __package__ in (None, ""):
-        import ir_documento as ir_mod
+    if __package__ in (None, "") or "." not in __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from nucleo import ir_documento as ir_mod  # type: ignore[import-not-found]
     else:
-        from . import ir_documento as ir_mod
+        from ..nucleo import ir_documento as ir_mod
     doc_ir = ir_mod.parsear_archivo_markdown(ruta_md)
     return verificar_ir(doc_ir, fetcher=fetcher, timeout=timeout, max_workers=max_workers)
 

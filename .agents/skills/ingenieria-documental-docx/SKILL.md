@@ -208,12 +208,12 @@ Para garantizar calidad editorial nítida y profesional en diagramas conceptuale
 
 Para documentos redactados en Markdown + frontmatter YAML (`documento.md`), el framework implementa un compilador de dos fases:
 
-1. **Frontend único (`plantillas/ir_documento.py`):** parsea metadatos, referencias BibTeX (`generar_bibtex`), bloques estructurados, citas declarativas (`[@clave]`, `@clave`), ecuaciones `$$ ... $$` y criterios `{#C1}` a una Representación Intermedia tipada (`DocumentoIR`).
+1. **Frontend único (`plantillas/nucleo/ir_documento.py`):** parsea metadatos, referencias BibTeX (`generar_bibtex`), bloques estructurados, citas declarativas (`[@clave]`, `@clave`), ecuaciones `$$ ... $$` y criterios `{#C1}` a una Representación Intermedia tipada (`DocumentoIR`).
 2. **Selección de backend vía `--motor docx|latex|typst` (o campo `motor:` en frontmatter):**
-   * **`docx` (defecto, `markdown_docx.py`):** genera `.docx` editable + `.pdf` (LibreOffice) con auditoría estática de rúbricas y `resumen_apa()` en modo `apa7`.
-   * **`latex` (`backend_latex.py`):** genera `.tex` + `_referencias.bib` preservando 100% del LaTeX matemático nativo (`\begin{align}`, matrices, integrales) con presets `paper` (1 columna estilo Google Research `XCharter`), `ieee` (2 columnas) y `apa7`, compilando opcionalmente con fallback en cadena (`xelatex`/`lualatex`/`pdflatex` vía TinyTeX/TeX Live/MiKTeX + `bibtex`, o `tectonic` como respaldo).
-   * **`typst` (`backend_typst.py`):** genera `.typ` + `_referencias.bib` con presets `paper`, `ieee` (2 columnas) y `apa7` y compila a PDF en milisegundos mediante el extra opcional `pip install -e ".[typst]"`.
-3. **Desacoplamiento estricto:** `backend_latex.py` y `backend_typst.py` no dependen entre sí ni requieren `Pillow` ni `python-docx`.
+   * **`docx` (defecto, `plantillas/wordml/markdown_docx.py`):** genera `.docx` editable + `.pdf` (LibreOffice) con auditoría estática de rúbricas y `resumen_apa()` en modo `apa7`.
+   * **`latex` (`plantillas/backends/backend_latex.py`):** genera `.tex` + `_referencias.bib` preservando 100% del LaTeX matemático nativo (`\begin{align}`, matrices, integrales) con presets `paper` (1 columna estilo Google Research `XCharter`), `ieee` (2 columnas) y `apa7`, compilando opcionalmente con fallback en cadena (`xelatex`/`lualatex`/`pdflatex` vía TinyTeX/TeX Live/MiKTeX + `bibtex`, o `tectonic` como respaldo).
+   * **`typst` (`plantillas/backends/backend_typst.py`):** genera `.typ` + `_referencias.bib` con presets `paper`, `ieee` (2 columnas) y `apa7` y compila a PDF en milisegundos mediante el extra opcional `pip install -e ".[typst]"`.
+3. **Desacoplamiento estricto:** `plantillas/backends/` no depende de `Pillow` ni `python-docx`. Todos los módulos internos están organizados por dominio (`nucleo/`, `wordml/`, `backends/`, `estilos/`, `auditoria/`, `graficos/`, `cli/`) y re-exportados de forma perezosa desde `plantillas/__init__.py`.
 4. **Auditoría y ciclo de vida unificados en los 3 motores:** `comprobar.comprobar_ir()`, `comprobar.buscar_artefacto()` y `verificador_citas.verificar_ir()` / `verificar_markdown()` permiten que `generar`, `compilar`, `comprobar`, `auditar`, `marcar`, `estado` y `verificar-citas` operen de forma homogénea sobre entregables `.docx`, `.tex` y `.typ` (validando rúbrica, proporcionalidad, pendientes, frescura y autenticidad real de referencias).
 
 

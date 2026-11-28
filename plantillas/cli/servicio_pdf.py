@@ -17,10 +17,9 @@ if _PLANTILLAS_DIR not in sys.path:
     sys.path.insert(0, _PLANTILLAS_DIR)
 
 if __package__ and "." in __package__:
-    from .. import config, plataforma
+    from ..nucleo import config, plataforma
 else:
-    import config  # type: ignore[no-redef]
-    import plataforma  # type: ignore[no-redef]
+    from nucleo import config, plataforma  # type: ignore[no-redef]
 
 # Directorios temporales aislados en disco
 _CACHE_BASE = plataforma.directorio_cache_base()

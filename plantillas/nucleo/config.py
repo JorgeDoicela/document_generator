@@ -29,7 +29,7 @@ def resolver_raiz() -> Path:
     home_env = os.environ.get("DOCUMENT_GENERATOR_HOME", "").strip()
     if home_env:
         return Path(home_env).expanduser().resolve()
-    base_pkg = Path(__file__).resolve().parent.parent
+    base_pkg = Path(__file__).resolve().parent.parent.parent
     if any((base_pkg / marcador).exists() for marcador in (".env", ".env.example", "materias")):
         return base_pkg
     cwd = Path.cwd()

@@ -17,13 +17,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Tuple, Union
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import ir_documento as ir_mod
-    import plataforma
+if __package__ in (None, "") or "." not in __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from nucleo import ir_documento as ir_mod  # type: ignore[import-not-found]
+    from nucleo import plataforma  # type: ignore[import-not-found]
 else:
-    from . import ir_documento as ir_mod
-    from . import plataforma
+    from ..nucleo import ir_documento as ir_mod
+    from ..nucleo import plataforma
 
 _RE_INLINE = re.compile(
     r"(`[^`]+`|\*\*\*[^*]+?\*\*\*|\*\*[^*]+?\*\*|\*(?!\s)[^*]+?(?<!\s)\*|\[@!?[A-Za-z_][\w-]*(?:[^]]*)\]|(?<![\w.@])@[A-Za-z_][\w-]*)"

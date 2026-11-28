@@ -23,15 +23,17 @@ ENV = textwrap.dedent("""\
     SUFIJO_ARCHIVOS="Perez_Ana"
     """)
 
-import apa_docx  # noqa: E402  (importar no debe exigir el .env)
-import bloques  # noqa: E402
-import comprobar as comp  # noqa: E402
-import esqueleto as esq  # noqa: E402
-import ficha  # noqa: E402
-import formato_institucional as inst  # noqa: E402
-import omml  # noqa: E402
-import plataforma  # noqa: E402
-import rubrica as rub  # noqa: E402
+from plantillas import (  # noqa: E402  (importar no debe exigir el .env)
+    apa_docx,
+    bloques,
+    ficha,
+    omml,
+    plataforma,
+)
+from plantillas import comprobar as comp  # noqa: E402
+from plantillas import esqueleto as esq  # noqa: E402
+from plantillas import formato_institucional as inst  # noqa: E402
+from plantillas import rubrica as rub  # noqa: E402
 
 
 class TestRubrica(unittest.TestCase):
@@ -352,7 +354,7 @@ class TestImportarSinEnv(unittest.TestCase):
     def test_importar_no_lee_env(self):
         entorno = plataforma.entorno_utf8(RUBRIC_DRIVEN_ENV="/no/existe/.env")
         r = subprocess.run(
-            [sys.executable, "-c", "import apa_docx; print('ok')"],
+            [sys.executable, "-c", "from plantillas import apa_docx; print('ok')"],
             cwd=RAIZ / "plantillas",
             capture_output=True,
             text=True,
@@ -366,7 +368,7 @@ class TestModalidadIndividualYGrupal(unittest.TestCase):
     def setUp(self):
         from unittest import mock
 
-        import config
+        from plantillas import config
 
         self.tmp = tempfile.TemporaryDirectory()
         self.carpeta = Path(self.tmp.name)
@@ -519,8 +521,6 @@ class TestModalidadIndividualYGrupal(unittest.TestCase):
         self.assertEqual(t.integrantes, ["Shaskia Peñaherrera Vittoria Alcivar"])
 
     def test_portada_apa_individual_vs_grupal(self):
-        import apa_docx
-
         # Individual
         salida_ind = self.carpeta / "apa_ind.docx"
         doc_ind, _, _ = apa_docx.nuevo_documento(
@@ -549,8 +549,6 @@ class TestModalidadIndividualYGrupal(unittest.TestCase):
         self.assertIn("Grupo Alfa", p_textos_grup)
 
     def test_nombre_entregable_estudiante_especifico(self):
-        import apa_docx
-
         t_dir = self.carpeta / "T_Estudiante2"
         t_dir.mkdir()
         (t_dir / "TAREA.md").write_text(
@@ -567,8 +565,8 @@ class TestModalidadIndividualYGrupal(unittest.TestCase):
     def test_cmd_tarea_con_estudiante_y_fallback(self):
         from argparse import Namespace
 
-        import tareas
-        from cli import comandos_gestion
+        from plantillas import tareas
+        from plantillas.cli import comandos_gestion
 
         materias_dir = self.carpeta / "materias"
         materias_dir.mkdir(exist_ok=True)
@@ -811,8 +809,9 @@ class TestModalidadIndividualYGrupal(unittest.TestCase):
 
     def test_dibujar_tarjeta_academica_sin_barra_lateral(self):
         """Verifica que visual.dibujar_tarjeta_academica() renderice nodos sobrios sin errores."""
-        import visual
         from PIL import Image, ImageDraw, ImageFont
+
+        from plantillas import visual
 
         img = Image.new("RGB", (600, 240), (255, 255, 255))
         draw = ImageDraw.Draw(img)

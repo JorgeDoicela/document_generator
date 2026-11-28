@@ -143,29 +143,21 @@ El comando `--extraer` analiza el OpenXML del documento de referencia y genera `
 
 ```text
 document_generator/
-├── plantillas/                 # Paquete Python principal (PEP 517/621)
-│   ├── cli/                     # Despachador CLI y servicio LibreOffice aislado
-│   ├── motor_base.py            # Protocolo BaseDocumentEngine y registro de motores
-│   ├── temas.py                 # Presets oficiales (apa7, paper) y loader de temas JSON (themes/ y themes/local/)
-│   ├── omml.py                  # Motor matemático LaTeX -> Unicode -> OMML vectorial
-│   ├── openxml_utils.py         # Helpers OpenXML idempotentes (rFonts, docDefaults, campos, bordes)
-│   ├── bloques.py               # Componentes editoriales universales (Markdown, TOC, tablas, resumen)
-│   ├── bibliografia.py          # Gestor bibliográfico multi-estilo desacoplado (APA 7, IEEE, Vancouver)
-│   ├── formato_institucional.py # Motor configurable multi-propósito
-│   ├── apa_docx.py              # Motor APA 7 y generación de portadas/referencias
-│   ├── ir_documento.py          # Representación Intermedia (IR) y parser Markdown/YAML único
-│   ├── markdown_docx.py         # Backend declarativo IR -> WordML (.docx)
-│   ├── backend_latex.py         # Backend científico IR -> LaTeX (.tex + .bib + PDF opcional)
-│   ├── backend_typst.py         # Backend científico IR -> Typst (.typ + .bib + PDF instantáneo)
-│   ├── preview_tema.py          # Generador de vistas previas visuales para presets y temas JSON
-│   ├── tablas_docx.py           # Tablas fijas APA/Grid y bloques de código WordML (sin Pillow)
-│   ├── visual.py                # Terminales 300 DPI y tarjetas académicas sobrias (Pillow/matplotlib)
-│   ├── rubrica.py / esqueleto.py / comprobar.py / ficha.py
-│   ├── verificador_citas.py     # Auditoría real de referencias (Crossref, OpenAlex, OpenLibrary, HTTP)
-│   └── plataforma.py            # Abstracción multiplataforma (Linux, macOS, Windows)
-├── examples/                    # Ejemplos completos reproducibles y verificados en CI
-├── materias/                    # Workspace privado del usuario (solo .gitkeep en Git)
-├── themes/                      # Temas compartidos y themes/local/ (ignorado por Git)
+├── plantillas/                     # Paquete Python principal (PEP 517/621)
+│   ├── __init__.py                 # Fachada pública lazy PEP 562 (`from plantillas import ...`)
+│   ├── tareas.py                   # Entrypoint CLI unificado
+│   ├── cli/                        # Subcomandos CLI y servicio LibreOffice aislado
+│   ├── nucleo/                     # plataforma, config, motor_base, bibliografia, fuentes_comunes, ir_documento
+│   ├── wordml/                     # openxml_utils, omml, tablas_docx, bloques, apa_docx, formato_institucional, markdown_docx
+│   ├── backends/                   # backend_latex (.tex/.bib/.pdf), backend_typst (.typ/.bib/.pdf) y futuros motores
+│   ├── estilos/                    # temas (apa7, paper, theme.json), extractor_tema, preview_tema
+│   ├── auditoria/                  # ficha, rubrica, esqueleto, comprobar, verificador_citas
+│   ├── graficos/                   # visual (terminales 300 DPI y tarjetas académicas sobrias)
+│   ├── materia/                    # Moldes de scaffolding de materias
+│   └── tarea/                      # Moldes de scaffolding de tareas
+├── examples/                       # Ejemplos completos reproducibles y verificados en CI
+├── materias/                       # Workspace privado del usuario (solo .gitkeep en Git)
+├── themes/                         # Temas compartidos y themes/local/ (ignorado por Git)
 ├── .agents/                     # Directrices y skills locales para agentes de IA
 ├── docs/                        # Documentación técnica modular (00- a 04-)
 ├── tests/                       # Suite de pruebas unitarias e integración
