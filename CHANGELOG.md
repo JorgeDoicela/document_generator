@@ -7,6 +7,7 @@ Todos los cambios relevantes de **document_generator** se documentan en este arc
 ### Añadido
 - Presets oficiales integrados `apa7` y `paper` (alias `arxiv`, `preprint`) y soporte extensible de temas `theme.json` en `themes/` y `themes/local/`.
 - Extractor automático de temas desde `.docx` (`plantillas/extractor_tema.py`), incluyendo geometría de página (`ancho_pagina`, `alto_pagina`) y detección de `estilo_portada`.
+- Compilador declarativo multi-backend en dos fases (`plantillas/ir_documento.py` -> `markdown_docx.py`, `backend_latex.py`, `backend_typst.py`) seleccionable vía `--motor docx|latex|typst` (presets `paper`, `ieee` 2 columnas y `apa7`, con exportación `.tex`/`.typ` + `.bib` y extras `typst`/`scientific`).
 - Compilador declarativo Markdown + frontmatter YAML (`plantillas/markdown_docx.py`) y vistas previas / catálogo visual (`plantillas/preview_tema.py`).
 - Verificador real de citas bibliográficas contra Crossref, OpenAlex, OpenLibrary y HTTP (`plantillas/verificador_citas.py`) con cliente HTTP inyectable.
 - Módulos desacoplados `plantillas/bibliografia.py` (APA 7, IEEE, Vancouver), `plantillas/openxml_utils.py` (helpers OpenXML idempotentes) y `plantillas/tablas_docx.py` (tablas y bloques de código WordML sin dependencia de Pillow).

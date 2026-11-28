@@ -116,7 +116,7 @@ El comando `--extraer` analiza el OpenXML del documento de referencia y genera `
 | `./tareas verificar` | Comprueba entorno (`.venv`, dependencias, `.env`, LibreOffice y Git). |
 | `./tareas temas [--crear NOMBRE] [--extraer DOCX] [--preview TEMA\|todos]` | Lista presets/temas, crea un molde `theme.json`, extrae formato desde un `.docx` o genera vista previa visual. |
 | `./tareas estilos [--catalogo] [--tema TEMA] [--sin-pdf]` | Lista todos los estilos elegibles (tablas, terminales, código, citas, temas y portadas) o genera su muestrario visual en PDF. |
-| `./tareas compilar <archivo.md> [--tema TEMA] [--citas apa7\|ieee\|vancouver] [--sin-pdf]` | Compila un documento declarativo Markdown/YAML a `.docx` y `.pdf` (auditando contra `TAREA.md` si existe). |
+| `./tareas compilar <archivo.md> [--motor docx\|latex\|typst] [--tema TEMA] [--citas apa7\|ieee\|vancouver] [--sin-pdf]` | Compila un documento declarativo Markdown/YAML a `.docx`/`.pdf` (WordML), `.tex`/`.bib`/`.pdf` (LaTeX) o `.typ`/`.bib`/`.pdf` (Typst). |
 | `./tareas materia <carpeta> "<Nombre>"` | Crea una nueva materia dentro de `materias/` (workspace local ignorado por Git). |
 | `./tareas tarea <materia> <código> "<Título>" [--grupal] [--formato TEMA]` | Inicializa una tarea con su estructura (`TAREA.md`, `enunciado/`, `capturas/`). |
 | `./tareas rubrica <tarea> [--importar docx]` | Visualiza o importa la rúbrica oficial en `TAREA.md`. |
@@ -145,7 +145,10 @@ document_generator/
 │   ├── bibliografia.py          # Gestor bibliográfico multi-estilo desacoplado (APA 7, IEEE, Vancouver)
 │   ├── formato_institucional.py # Motor configurable multi-propósito
 │   ├── apa_docx.py              # Motor APA 7 y generación de portadas/referencias
-│   ├── markdown_docx.py         # Compilador declarativo Markdown + frontmatter YAML -> .docx
+│   ├── ir_documento.py          # Representación Intermedia (IR) y parser Markdown/YAML único
+│   ├── markdown_docx.py         # Backend declarativo IR -> WordML (.docx)
+│   ├── backend_latex.py         # Backend científico IR -> LaTeX (.tex + .bib + PDF opcional)
+│   ├── backend_typst.py         # Backend científico IR -> Typst (.typ + .bib + PDF instantáneo)
 │   ├── preview_tema.py          # Generador de vistas previas visuales para presets y temas JSON
 │   ├── tablas_docx.py           # Tablas fijas APA/Grid y bloques de código WordML (sin Pillow)
 │   ├── visual.py                # Terminales 300 DPI y tarjetas académicas sobrias (Pillow/matplotlib)

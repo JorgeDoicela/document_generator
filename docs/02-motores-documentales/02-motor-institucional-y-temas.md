@@ -43,10 +43,10 @@ Un tema personalizado se crea manualmente (`./tareas temas --crear mi-tema --bas
    - **Grupal:** imprime `{(grupo or 'GRUPO DE TRABAJO').upper()} — INTEGRANTES:` seguido de la lista completa de integrantes.
 2. **Resolución Jerárquica de Integrantes:**
    - Parámetro explícito `integrantes` → metadatos de `TAREA.md` → `INTEGRANTES_DEFECTO` en `.env` → `NOMBRE_ESTUDIANTE` en `.env` → fallback `"Autor"`.
-3. **Encabezados y Paginación Idempotente (`configurar_pagina`):**
+3. **Encabezados, Preprint y Paginación Idempotente (`configurar_pagina` / `aplicar_portada`):**
    - Activa `different_first_page_header_footer = True` para mantener la portada limpia.
-   - A partir de la página 2, inserta `imagen_encabezado` (si existe) o `encabezado_texto`, junto con el campo nativo `PAGE` en el pie de página.
-   - Si el tema define `banner_inferior`, lo renderiza al pie de la carátula.
+   - En modo `articulo` (`paper`), renderiza cabecera directa en página 1 con resumen regular, palabras clave, línea opcional de `enlaces` (GitHub/Web), pie de página 1 con separador superior y `contacto` (correspondencia), *running header* centrado desde página 2 y numeración de página centrada al pie.
+   - En modo `portada`, inserta `imagen_encabezado` (si existe) o `encabezado_texto` desde página 2 junto con `PAGE` a la derecha, y renderiza `banner_inferior` al pie de la carátula si el tema lo define.
 
 ---
 
@@ -77,7 +77,7 @@ inst.marcar_transversal(doc, "C4")
 
 El módulo `plantillas/omml.py` (re-exportado por `formato_institucional` y `apa_docx`) convierte expresiones matemáticas y lógicas en nodos **Office Math Markup Language (OMML)** nativos (`<m:oMathPara><m:oMath>`), compatibles con Microsoft Word y LibreOffice Writer:
 
-* **Normalización Automática LaTeX → Unicode (`normalizar_latex_a_unicode`):** traduce comandos LaTeX (`\forall`, `\exists`, `\land`, `\lor`, `\implies`, `\in`, `\cup`, `\times`, `\sqcap`, `\sqsubseteq`, `\text{}`, `\mathcal{}`, `\Big(`, letras griegas, etc.) a símbolos Unicode compatibles con Cambria Math, evitando caracteres rotos (`¿`) al exportar a PDF.
+* **Normalización Automática LaTeX → Unicode (`normalizar_latex_a_unicode`):** traduce comandos LaTeX (`\forall`, `\exists`, `\land`, `\lor`, `\implies`, `\in`, `\cup`, `\times`, `\frac`, `\sqrt`, `\sqcap`, `\sqsubseteq`, `\text{}`, `\mathcal{}`, `\Big(`, letras griegas, etc.) a símbolos Unicode compatibles con Cambria Math, evitando caracteres rotos (`¿`) al exportar a PDF.
 * **Conversión a OMML (`texto_a_omml`):** transforma exponentes (`2^n`, `R^-`), subíndices (`x_i`) y super/subíndices combinados en estructuras `<m:sSup>`, `<m:sSub>` y `<m:sSubSup>`, respetando bloques OMML crudos cuando se suministran directamente.
 * **Segmentación Inteligente (`dividir_formula_larga`):** divide fórmulas mayores a 75 caracteres sobre conectivas lógicas (`⇒`, `⟹`, `→`, `⇔`, `⟺`, `≡`, `⊑`, `∧`, `∨`) en renglones centrados consecutivos.
 

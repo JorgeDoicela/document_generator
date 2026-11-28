@@ -26,8 +26,8 @@ Al compilar documentos `.docx` a `.pdf` mediante el proceso headless de LibreOff
      tabla_2 = doc.add_table(...)
      ```
 
-2. **Ejecución Asilada con Cuotas:**
-   * Las conversiones a PDF deben realizarse siempre mediante `tareas.py pdf` o `convertir_pdf()` de `plantillas/cli/servicio_pdf.py`, el cual aísla el entorno en un grupo de procesos independiente (`start_new_session=True`), limita la escritura en disco (`RLIMIT_FSIZE`) y aplica un timeout de 300 segundos.
+2. **Ejecución Aislada con Cuotas y Perfil Efímero:**
+   * Las conversiones a PDF deben realizarse siempre mediante `tareas.py pdf` o `convertir_pdf()` de `plantillas/cli/servicio_pdf.py`, el cual aísla el entorno en un grupo de procesos independiente (`start_new_session=True`), crea un perfil LibreOffice temporal por ejecución (`tempfile.TemporaryDirectory`) para permitir conversiones concurrentes seguras, limita la escritura en disco (`RLIMIT_FSIZE`) y aplica un timeout de 300 segundos.
 
 ---
 
@@ -41,7 +41,7 @@ Para garantizar rigor académico y tipografía editorial formal en ecuaciones l�
 
 2. **Uso de `formula_bloque` y Normalización LaTeX → Unicode OMML:**
    * Todas las ecuaciones deben generarse mediante `formula_bloque(doc, formula, etiqueta)` de `plantillas/omml.py` (re-exportado en `formato_institucional.py` y `apa_docx.py`).
-   * Antes de construir `<m:oMath>`, `texto_a_omml()` y `dividir_formula_larga()` invocan `normalizar_latex_a_unicode()`, traduciendo comandos LaTeX (`\forall`, `\exists`, `\land`, `\lor`, `\implies`, `\in`, `\cup`, `\times`, `\sqcap`, `\sqsubseteq`, alfabeto griego como `\tau`, `\phi`, `\psi`, `\Sigma`, `\Omega`, `\text{}`, `\mathcal{}`, `\Big(`, etc.) a Unicode matemático limpio compatible con Cambria Math y LibreOffice, erradicando de raíz el renderizado de caracteres rotos (`¿`).
+   * Antes de construir `<m:oMath>`, `texto_a_omml()` y `dividir_formula_larga()` invocan `normalizar_latex_a_unicode()`, traduciendo comandos LaTeX (`\forall`, `\exists`, `\land`, `\lor`, `\implies`, `\in`, `\cup`, `\times`, `\frac`, `\sqrt`, `\sqcap`, `\sqsubseteq`, alfabeto griego como `\tau`, `\phi`, `\psi`, `\Sigma`, `\Omega`, `\text{}`, `\mathcal{}`, `\Big(`, etc.) a Unicode matemático limpio compatible con Cambria Math y LibreOffice, erradicando de raíz el renderizado de caracteres rotos (`¿`).
    * La función procesa automáticamente sintaxis con potencias (`2^n`, `M^e`, `R^-`), subíndices (`x_i`, `p_sub`) o XML directo de OMML.
    * **Bloqueo Estático:** `plantillas/comprobar.py` audita tanto `w:t` como `m:t` y emite un `[error]` bloqueante ante cualquier comando LaTeX crudo no normalizado.
    * La presentación editorial es limpia: párrafo centrado directamente sobre el lienzo del documento, sin cajas con marcos ni sombreados de fondo.
@@ -98,7 +98,8 @@ Toda tabla generada para informes académicos debe poseer las propiedades están
    * Cabecera con fondo gris suave `#E8E8E8` en modo `grid` (o fondo limpio con 3 líneas horizontales en modo `apa`), texto en negrita centrado y bordes discretos.
    * Celdas interiores con texto compacto (`tamano_cabecera` y `tamano_cuerpo` configurables en `tabla_academica`/`tabla_estilizada`) e interlineado 1.05.
    * **Bloques de Código sin Cortes (`bloque_codigo_word`):** Los bloques 2×1 aplican `w:cantSplit` en ambas filas y `keep_with_next = True` en la cabecera para impedir que el título del archivo quede separado del código en un salto de página.
-   * **Prevención de Cortes de Palabra en LibreOffice:** `tabla_estilizada()` aplica `w:tblLayout w:type="fixed"`, `w:tblW`, `w:tblGrid/w:gridCol` y `w:tcW` explícitos en twips (`dxa`). Si no se pasan `anchos`, `_calcular_anchos_proporcionales()` calcula automáticamente el reparto según el token indivisible más largo y la longitud media por columna, evitando cortes de URIs o identificadores a mitad de palabra.
+   * **Prevención de Cortes de Palabra en LibreOffice (`plantillas/tablas_docx.py`):** `tabla_estilizada()` (desacoplada de `Pillow` en `tablas_docx.py` y re-exportada en `visual.py`) aplica `w:tblLayout w:type="fixed"`, `w:tblW`, `w:tblGrid/w:gridCol` y `w:tcW` explícitos en twips (`dxa`), con alineación vertical consistente por columna. Si no se pasan `anchos`, `_calcular_anchos_proporcionales()` calcula automáticamente el reparto según el token indivisible más largo y la longitud media por columna, evitando cortes de URIs o identificadores a mitad de palabra.
+   * **Helpers OpenXML Idempotentes (`plantillas/openxml_utils.py`):** toda manipulación directa de `w:rFonts`, `w:lang`, `w:docDefaults`, `w:fldChar`, `w:tcBorders` y `w:shd` debe delegarse en `openxml_utils.py` para eliminar nodos previos y evitar duplicación XML.
 
 ---
 
@@ -200,6 +201,20 @@ Para garantizar calidad editorial nítida y profesional en diagramas conceptuale
    * `plantillas/comprobar.py` audita pies de figura duplicados o con doble punto en `avisos_tipograficos`.
 3. **Inspección Visual Obligatoria Post-PDF:**
    * Antes de marcar una tarea como `lista`, renderizar las páginas críticas del PDF (diagramas, tablas densas y ecuaciones OMML) a PNG con `pymupdf` e inspeccionarlas visualmente para certificar cero caracteres rotos, cero colisiones gráficas y cero cortes de palabra.
+
+---
+
+## 11. Compilador Declarativo Multi-Backend (`docx`, `latex` y `typst`)
+
+Para documentos redactados en Markdown + frontmatter YAML (`documento.md`), el framework implementa un compilador de dos fases:
+
+1. **Frontend único (`plantillas/ir_documento.py`):** parsea metadatos, referencias BibTeX (`generar_bibtex`), bloques estructurados, citas declarativas (`[@clave]`, `@clave`), ecuaciones `$$ ... $$` y criterios `{#C1}` a una Representación Intermedia tipada (`DocumentoIR`).
+2. **Selección de backend vía `--motor docx|latex|typst` (o campo `motor:` en frontmatter):**
+   * **`docx` (defecto, `markdown_docx.py`):** genera `.docx` editable + `.pdf` (LibreOffice) con auditoría estática de rúbricas y `resumen_apa()` en modo `apa7`.
+   * **`latex` (`backend_latex.py`):** genera `.tex` + `_referencias.bib` preservando 100% del LaTeX matemático nativo (`\begin{align}`, matrices, integrales) con presets `paper` (1 columna estilo Google Research `XCharter`), `ieee` (2 columnas) y `apa7`, compilando opcionalmente con `tectonic` o `xelatex`/`pdflatex` + `bibtex`.
+   * **`typst` (`backend_typst.py`):** genera `.typ` + `_referencias.bib` con presets `paper`, `ieee` (2 columnas) y `apa7` y compila a PDF en milisegundos mediante el extra opcional `pip install -e ".[typst]"`.
+3. **Desacoplamiento estricto:** `backend_latex.py` y `backend_typst.py` no dependen entre sí ni requieren `Pillow` ni `python-docx`.
+
 
 
 

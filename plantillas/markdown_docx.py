@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 """Compilador declarativo Markdown + YAML frontmatter -> WordML (.docx).
 
-Permite redactar documentos académicos, técnicos o ejecutivos en un archivo
-Markdown estructurado (con metadatos y referencias en frontmatter YAML),
-compilándolos directamente a `.docx` con soporte completo de:
-  - Temas documentales (`apa7` o temas personalizados en `theme.json`).
+Consume la Representación Intermedia tipada (`plantillas.ir_documento.DocumentoIR`)
+para renderizar documentos WordML con soporte completo de:
+  - Temas documentales (`apa7`, `paper` o temas personalizados en `theme.json`).
   - Marcadores XML de rúbrica en encabezados (`# Sección {#C1}` o `{criterios="C1, C2"}`).
   - Criterios transversales (`transversales: [C4, C5]`).
   - Ecuaciones matemáticas OMML vectoriales (`$$ ... $$`).
@@ -26,213 +25,21 @@ if __package__ in (None, ""):
     import bloques
     import config
     import formato_institucional as fmt_inst
+    import ir_documento as ir_mod
     import omml
-    import rubrica as rub
     import temas as temas_mod
 else:
     from . import apa_docx, bloques, config, omml
     from . import formato_institucional as fmt_inst
-    from . import rubrica as rub
+    from . import ir_documento as ir_mod
     from . import temas as temas_mod
 
-_TITULOS_REF = {"referencias", "referencias bibliograficas", "bibliografia", "references"}
-_RE_HEADING = re.compile(r"^(#{1,5})\s+(.+?)\s*$")
-_RE_ATTRS = re.compile(r"\s*\{([^}]+)\}\s*$")
-_RE_IMAGEN = re.compile(r'^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$')
+# Re-exportación de compatibilidad para tests y consumidores directos
+extraer_frontmatter = ir_mod.extraer_frontmatter
+
 _RE_CITA_BRACKET = re.compile(r"\[(@!?[A-Za-z_][\w-]*(?:[^]]*))\]")
 _RE_CITA_NARRATIVA_INLINE = re.compile(r"(?<![\w.@])@([A-Za-z_][\w-]*)")
 _RE_CODE_SPAN = re.compile(r"(`[^`]+`)")
-_RE_SEP_TABLA = re.compile(r"^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$")
-_RE_LISTA_BULLET = re.compile(r"^\s*[-*•]\s+(.+)$")
-_RE_LISTA_NUM = re.compile(r"^\s*(\d+[.)])\s+(.+)$")
-
-
-# --------------------------------------------------------------------------
-# Parser YAML ligero sin dependencias externas (con delegación a PyYAML si existe)
-# --------------------------------------------------------------------------
-def _parsear_escalar(valor: str) -> Any:
-    s = valor.strip()
-    if not s:
-        return ""
-    if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
-        return s[1:-1]
-    low = s.lower()
-    if low in ("true", "yes", "sí", "si"):
-        return True
-    if low in ("false", "no"):
-        return False
-    if low in ("null", "none", "~"):
-        return None
-    if s.startswith("[") and s.endswith("]"):
-        interno = s[1:-1].strip()
-        if not interno:
-            return []
-        return [_parsear_escalar(p) for p in _dividir_csv_yaml(interno)]
-    if re.fullmatch(r"-?\d+", s):
-        return int(s)
-    if re.fullmatch(r"-?\d+\.\d+", s):
-        return float(s)
-    return s
-
-
-def _dividir_csv_yaml(texto: str) -> List[str]:
-    partes: List[str] = []
-    actual: List[str] = []
-    en_comilla: Optional[str] = None
-    for ch in texto:
-        if en_comilla:
-            actual.append(ch)
-            if ch == en_comilla:
-                en_comilla = None
-        elif ch in ('"', "'"):
-            en_comilla = ch
-            actual.append(ch)
-        elif ch == ",":
-            partes.append("".join(actual).strip())
-            actual = []
-        else:
-            actual.append(ch)
-    if actual:
-        partes.append("".join(actual).strip())
-    return [p for p in partes if p]
-
-
-def _quitar_comentario_yaml(linea: str) -> str:
-    en_comilla: Optional[str] = None
-    for idx, ch in enumerate(linea):
-        if en_comilla:
-            if ch == en_comilla:
-                en_comilla = None
-        elif ch in ('"', "'"):
-            en_comilla = ch
-        elif ch == "#" and (idx == 0 or linea[idx - 1].isspace()):
-            return linea[:idx].rstrip()
-    return linea.rstrip()
-
-
-def _parsear_yaml_simple(texto: str) -> Dict[str, Any]:
-    """Parsea frontmatter YAML estándar sin requerir PyYAML."""
-    try:
-        import yaml  # type: ignore[import-untyped]
-
-        cargado = yaml.safe_load(texto)
-        return cargado if isinstance(cargado, dict) else {}
-    except ImportError:
-        pass
-
-    lineas_crudas = [_quitar_comentario_yaml(ln) for ln in texto.splitlines()]
-    lineas = [(len(ln) - len(ln.lstrip(" ")), ln.strip()) for ln in lineas_crudas if ln.strip()]
-
-    def _parse_bloque(idx: int, indent_base: int) -> Tuple[Any, int]:
-        if idx >= len(lineas):
-            return {}, idx
-        indent0, contenido0 = lineas[idx]
-        if contenido0.startswith("- ") or contenido0 == "-":
-            return _parse_lista(idx, indent0)
-        return _parse_mapa(idx, indent_base)
-
-    def _parse_mapa(idx: int, indent_base: int) -> Tuple[Dict[str, Any], int]:
-        res: Dict[str, Any] = {}
-        while idx < len(lineas):
-            indent, cont = lineas[idx]
-            if indent < indent_base or cont.startswith("- "):
-                break
-            if ":" not in cont:
-                idx += 1
-                continue
-            clave, resto = cont.split(":", 1)
-            clave = clave.strip().strip('"').strip("'")
-            resto = resto.strip()
-            idx += 1
-            if resto in ("|", ">"):
-                bloque_txt: List[str] = []
-                while idx < len(lineas) and lineas[idx][0] > indent:
-                    bloque_txt.append(lineas[idx][1])
-                    idx += 1
-                res[clave] = ("\n" if resto == "|" else " ").join(bloque_txt)
-            elif resto == "":
-                if idx < len(lineas) and lineas[idx][0] > indent:
-                    val, idx = _parse_bloque(idx, lineas[idx][0])
-                    res[clave] = val
-                else:
-                    res[clave] = ""
-            else:
-                res[clave] = _parsear_escalar(resto)
-        return res, idx
-
-    def _parse_lista(idx: int, indent_base: int) -> Tuple[List[Any], int]:
-        items: List[Any] = []
-        while idx < len(lineas):
-            indent, cont = lineas[idx]
-            if indent < indent_base or not (cont.startswith("- ") or cont == "-"):
-                break
-            cuerpo = cont[1:].strip()
-            idx += 1
-            if not cuerpo:
-                if idx < len(lineas) and lineas[idx][0] > indent:
-                    val, idx = _parse_bloque(idx, lineas[idx][0])
-                    items.append(val)
-                else:
-                    items.append("")
-                continue
-            m_kv = (
-                re.match(r'^([^:"\']+?):(?:\s+(.*)|$)', cuerpo)
-                if not (cuerpo.startswith('"') or cuerpo.startswith("'") or "://" in cuerpo.split(" ", 1)[0])
-                else None
-            )
-            if m_kv:
-                k = m_kv.group(1).strip().strip('"').strip("'")
-                v = (m_kv.group(2) or "").strip()
-                obj: Dict[str, Any] = {}
-                if v == "":
-                    if idx < len(lineas) and lineas[idx][0] > indent + 1:
-                        sub_val, idx = _parse_bloque(idx, lineas[idx][0])
-                        obj[k] = sub_val
-                    else:
-                        obj[k] = ""
-                else:
-                    obj[k] = _parsear_escalar(v)
-                if idx < len(lineas) and lineas[idx][0] > indent:
-                    extra, idx = _parse_mapa(idx, lineas[idx][0])
-                    obj.update(extra)
-                items.append(obj)
-            else:
-                items.append(_parsear_escalar(cuerpo))
-        return items, idx
-
-    resultado, _ = _parse_mapa(0, 0)
-    return resultado
-
-
-def extraer_frontmatter(texto: str) -> Tuple[Dict[str, Any], str]:
-    """Separa el bloque YAML frontmatter (`--- ... ---`) del cuerpo Markdown."""
-    limpio = texto.lstrip("\ufeff")
-    if not limpio.startswith("---"):
-        return {}, limpio
-    m = re.match(r"^---\r?\n(.*?)\r?\n---(?:\r?\n|$)", limpio, re.DOTALL)
-    if not m:
-        return {}, limpio
-    meta = _parsear_yaml_simple(m.group(1))
-    cuerpo = limpio[m.end():]
-    return meta, cuerpo
-
-
-# --------------------------------------------------------------------------
-# Helpers de resolución de encabezados, citas y tablas
-# --------------------------------------------------------------------------
-def _extraer_atributos_encabezado(texto: str) -> Tuple[str, List[str]]:
-    """Extrae criterios de rúbrica desde `# Título {#C1 #C2}` o `{criterios="C1, C2"}`."""
-    m = _RE_ATTRS.search(texto)
-    if not m:
-        return texto.strip(), []
-    titulo_limpio = texto[: m.start()].strip()
-    bloque = m.group(1)
-    crits: List[str] = []
-    for cm in re.finditer(r'criterios\s*=\s*["\']([^"\']+)["\']', bloque, re.I):
-        crits.extend(re.split(r"[,\s]+", cm.group(1).strip()))
-    for hm in re.finditer(r"#([A-Za-z0-9_]+)", bloque):
-        crits.append(hm.group(1))
-    return titulo_limpio, [c.upper() for c in crits if c]
 
 
 def _resolver_citas_texto(texto: str, bib: apa_docx.Bibliografia) -> str:
@@ -277,38 +84,6 @@ def _resolver_citas_texto(texto: str, bib: apa_docx.Bibliografia) -> str:
 
     partes = _RE_CODE_SPAN.split(texto)
     return "".join(p if p.startswith("`") and p.endswith("`") else _reemplazar_segmento(p) for p in partes)
-
-
-def _dividir_fila_tabla(linea: str) -> List[str]:
-    limpia = linea.strip()
-    if limpia.startswith("|"):
-        limpia = limpia[1:]
-    if limpia.endswith("|"):
-        limpia = limpia[:-1]
-    return [c.strip() for c in limpia.split("|")]
-
-
-def _cargar_referencias_bib(meta: Dict[str, Any], estilo_citas: str) -> apa_docx.Bibliografia:
-    bib = apa_docx.Bibliografia(estilo=estilo_citas)
-    refs = meta.get("referencias") or []
-    if not isinstance(refs, list):
-        return bib
-    for item in refs:
-        if not isinstance(item, dict) or not item.get("clave"):
-            continue
-        autores = item.get("autores") or item.get("autor") or ["Autor"]
-        bib.agregar(
-            str(item["clave"]),
-            autores,
-            item.get("anio", item.get("año", "s. f.")),
-            str(item.get("titulo", "")),
-            str(item.get("fuente", "")),
-            url=str(item.get("url", "")),
-            detalles=str(item.get("detalles", "")),
-            tipo=str(item.get("tipo", "libro")),
-            texto=str(item.get("texto", "")),
-        )
-    return bib
 
 
 def _crear_documento_base(
@@ -371,7 +146,6 @@ def _crear_documento_base(
     kw_art = meta.get("palabras_clave") if tema_obj.estilo_portada == "articulo" else None
     if isinstance(kw_art, str):
         kw_art = [x.strip() for x in kw_art.split(",") if x.strip()]
-
     enlaces_art = meta.get("enlaces") if tema_obj.estilo_portada == "articulo" else None
     contacto_art = meta.get("contacto") if tema_obj.estilo_portada == "articulo" else None
 
@@ -396,23 +170,17 @@ def _crear_documento_base(
     return doc, tema_obj
 
 
-# --------------------------------------------------------------------------
-# Punto de entrada público del compilador declarativo
-# --------------------------------------------------------------------------
-def compilar_markdown(
-    ruta_md: Union[str, Path],
+def compilar_ir_a_docx(
+    doc_ir: ir_mod.DocumentoIR,
     *,
     salida: Optional[Union[str, Path]] = None,
     tema: Optional[str] = None,
     estilo_citas: Optional[str] = None,
     tarea: Optional[Union[str, Path]] = None,
 ) -> Path:
-    """Compila un archivo Markdown con frontmatter YAML a un `.docx` validable."""
-    origen = Path(ruta_md).resolve()
-    if not origen.is_file():
-        raise FileNotFoundError(f"No existe el archivo Markdown: {origen}")
-
-    meta, cuerpo = extraer_frontmatter(origen.read_text(encoding="utf-8"))
+    """Compila un `DocumentoIR` a un archivo WordML `.docx` validable."""
+    meta = doc_ir.meta
+    origen_dir = doc_ir.ruta_origen.parent if doc_ir.ruta_origen is not None else Path.cwd()
 
     tema_cfg = ""
     if not tema and not meta.get("tema") and not meta.get("formato"):
@@ -432,14 +200,20 @@ def compilar_markdown(
         ruta_salida = Path(salida).resolve()
     elif meta.get("salida"):
         cand_salida = Path(str(meta["salida"]))
-        ruta_salida = cand_salida if cand_salida.is_absolute() else (origen.parent / cand_salida).resolve()
+        ruta_salida = cand_salida if cand_salida.is_absolute() else (origen_dir / cand_salida).resolve()
+    elif doc_ir.ruta_origen is not None:
+        ruta_salida = doc_ir.ruta_origen.with_suffix(".docx")
     else:
-        ruta_salida = origen.with_suffix(".docx")
+        ruta_salida = (Path.cwd() / "documento.docx").resolve()
 
-    tarea_path = Path(tarea).resolve() if tarea is not None else (origen.parent if (origen.parent / "TAREA.md").is_file() else None)
-    carpeta_capturas = origen.parent / "capturas"
+    tarea_path = (
+        Path(tarea).resolve()
+        if tarea is not None
+        else (origen_dir if (origen_dir / "TAREA.md").is_file() else None)
+    )
+    carpeta_capturas = origen_dir / "capturas"
 
-    bib = _cargar_referencias_bib(meta, estilo_final)
+    bib = doc_ir.construir_bibliografia(estilo_citas=estilo_final)
     doc, tema_obj = _crear_documento_base(
         meta,
         ruta_salida=ruta_salida,
@@ -461,104 +235,23 @@ def compilar_markdown(
             color_titulo=tema_obj.rgb_primario(),
         )
 
-    lineas = cuerpo.splitlines()
-    i = 0
-    total = len(lineas)
-    num_figura = 0
-    criterios_ref: Optional[List[str]] = None
-    if meta.get("criterios_referencias"):
-        cr = meta["criterios_referencias"]
-        criterios_ref = [str(x).upper() for x in cr] if isinstance(cr, list) else [str(cr).upper()]
-
-    while i < total:
-        linea = lineas[i]
-        stripped = linea.strip()
-
-        if not stripped:
-            i += 1
-            continue
-
-        # Saltos de página explícitos
-        if stripped in ("---", "***", "<!-- pagebreak -->", "\\newpage"):
+    for nodo in doc_ir.bloques:
+        if isinstance(nodo, ir_mod.SaltoPaginaIR):
             apa_docx.salto_de_pagina(doc)
-            i += 1
-            continue
-
-        # Bloques de código cercados (```lang ... ```)
-        if stripped.startswith("```"):
-            lenguaje = stripped[3:].strip()
-            bloque_cod: List[str] = []
-            i += 1
-            while i < total and not lineas[i].strip().startswith("```"):
-                bloque_cod.append(lineas[i])
-                i += 1
-            if i < total:
-                i += 1
+        elif isinstance(nodo, ir_mod.CodigoIR):
             bloques.codigo_bloque(
                 doc,
-                "\n".join(bloque_cod),
-                etiqueta=lenguaje or None,
+                nodo.codigo,
+                etiqueta=nodo.lenguaje or None,
                 fuente_pie=tema_obj.fuente,
             )
-            continue
-
-        # Ecuaciones matemáticas OMML ($$ ... $$)
-        if stripped.startswith("$$"):
-            leyenda = ""
-            m_linea = re.match(r"^\$\$(.+?)\$\$(?:\s*\{leyenda\s*=\s*[\"']([^\"']+)[\"']\})?\s*$", stripped)
-            if m_linea:
-                expr = m_linea.group(1).strip()
-                leyenda = m_linea.group(2) or ""
-                i += 1
-            else:
-                expr_lineas: List[str] = []
-                resto_ini = stripped[2:].strip()
-                if resto_ini:
-                    expr_lineas.append(resto_ini)
-                i += 1
-                while i < total and not lineas[i].strip().startswith("$$"):
-                    expr_lineas.append(lineas[i])
-                    i += 1
-                if i < total:
-                    cierre = lineas[i].strip()
-                    m_ley = re.search(r'\{leyenda\s*=\s*["\']([^"\']+)["\']\}', cierre)
-                    if m_ley:
-                        leyenda = m_ley.group(1)
-                    i += 1
-                expr = " ".join(x.strip() for x in expr_lineas if x.strip())
-            if i < total:
-                m_com = re.match(r"^<!--\s*leyenda:\s*(.+?)\s*-->$", lineas[i].strip(), re.I)
-                if m_com:
-                    leyenda = m_com.group(1).strip()
-                    i += 1
-            omml.formula_bloque(doc, expr, leyenda)
-            continue
-
-        # Encabezados (#, ##, ###) con marcadores de rúbrica
-        m_h = _RE_HEADING.match(stripped)
-        if m_h:
-            nivel = len(m_h.group(1))
-            titulo_txt, crits = _extraer_atributos_encabezado(m_h.group(2))
-            if nivel == 1 and rub.normalizar(titulo_txt) in _TITULOS_REF:
-                if crits:
-                    criterios_ref = crits
-                i += 1
-                continue
-            apa_docx.titulo(doc, titulo_txt, nivel=nivel, criterios=crits or None)
-            i += 1
-            continue
-
-        # Tablas Markdown (| col1 | col2 |)
-        if "|" in stripped and i + 1 < total and _RE_SEP_TABLA.match(lineas[i + 1]):
-            encabezados = [_resolver_citas_texto(c, bib) for c in _dividir_fila_tabla(stripped)]
-            i += 2
-            filas: List[List[str]] = []
-            while i < total and "|" in lineas[i] and lineas[i].strip():
-                fila = [_resolver_citas_texto(c, bib) for c in _dividir_fila_tabla(lineas[i])]
-                while len(fila) < len(encabezados):
-                    fila.append("")
-                filas.append(fila[: len(encabezados)])
-                i += 1
+        elif isinstance(nodo, ir_mod.EcuacionIR):
+            omml.formula_bloque(doc, nodo.expresion, nodo.leyenda)
+        elif isinstance(nodo, ir_mod.EncabezadoIR):
+            apa_docx.titulo(doc, nodo.texto, nivel=nodo.nivel, criterios=nodo.criterios or None)
+        elif isinstance(nodo, ir_mod.TablaIR):
+            encabezados = [_resolver_citas_texto(c, bib) for c in nodo.encabezados]
+            filas = [[_resolver_citas_texto(c, bib) for c in fila] for fila in nodo.filas]
             bloques.tabla_academica(
                 doc,
                 encabezados,
@@ -567,107 +260,61 @@ def compilar_markdown(
                 fuente=tema_obj.fuente,
                 tamano_cuerpo=max(tema_obj.tamano_cuerpo - 1.0, 9.0),
             )
-            continue
-
-        # Blockquotes (> **Etiqueta:** texto  o  > texto) -> enunciado_formal sin cajas coloreadas
-        if stripped.startswith(">"):
-            cita_lineas: List[str] = []
-            while i < total and lineas[i].strip().startswith(">"):
-                cita_lineas.append(lineas[i].strip().lstrip(">").strip())
-                i += 1
-            texto_cita = _resolver_citas_texto(" ".join(cita_lineas), bib)
-            m_etq = re.match(r"^\*\*([^*]+?):\*\*\s*(.+)$", texto_cita)
-            if m_etq:
-                etq, cuerpo_etq = m_etq.group(1).strip(), m_etq.group(2).strip()
-            else:
-                etq, cuerpo_etq = "Nota", texto_cita
+        elif isinstance(nodo, ir_mod.CitaBloqueIR):
             bloques.enunciado_formal(
                 doc,
-                cuerpo_etq,
+                _resolver_citas_texto(nodo.texto, bib),
                 numero="",
-                etiqueta=etq,
+                etiqueta=nodo.etiqueta,
                 fuente=tema_obj.fuente,
             )
-            continue
-
-        # Imágenes / Figuras (![alt](ruta "pie"))
-        m_img = _RE_IMAGEN.match(stripped)
-        if m_img:
-            alt = _resolver_citas_texto(m_img.group(1).strip(), bib)
-            ruta_raw = m_img.group(2).strip()
-            pie = _resolver_citas_texto((m_img.group(3) or alt).strip(), bib)
-            cand_img = Path(ruta_raw)
+        elif isinstance(nodo, ir_mod.FiguraIR):
+            cand_img = Path(nodo.ruta)
             if not cand_img.is_absolute():
-                if (origen.parent / cand_img).is_file():
-                    cand_img = origen.parent / cand_img
+                if (origen_dir / cand_img).is_file():
+                    cand_img = origen_dir / cand_img
                 elif (carpeta_capturas / cand_img).is_file():
                     cand_img = carpeta_capturas / cand_img
-            num_figura += 1
+            pie = _resolver_citas_texto(nodo.pie or nodo.alt, bib)
             bloques.caja_captura_evidencia(
                 doc,
                 cand_img,
-                f"Figura {num_figura}. {pie or f'Evidencia {num_figura}'}",
+                f"Figura {nodo.numero}. {pie or f'Evidencia {nodo.numero}'}",
                 fuente=tema_obj.fuente,
             )
-            i += 1
-            continue
+        elif isinstance(nodo, ir_mod.ListaItemIR):
+            txt_item = _resolver_citas_texto(nodo.texto, bib)
+            if nodo.ordenado:
+                apa_docx.parrafo(doc, f"{nodo.marcador} {txt_item}", sangria=False)
+            else:
+                apa_docx.vinieta(doc, txt_item)
+        elif isinstance(nodo, ir_mod.ParrafoIR):
+            apa_docx.parrafo(doc, _resolver_citas_texto(nodo.texto, bib))
 
-        # Listas con viñetas
-        m_bul = _RE_LISTA_BULLET.match(linea)
-        if m_bul:
-            apa_docx.vinieta(doc, _resolver_citas_texto(m_bul.group(1).strip(), bib))
-            i += 1
-            continue
+    if doc_ir.transversales and doc.paragraphs:
+        apa_docx.transversal(doc, *doc_ir.transversales)
 
-        # Listas numeradas
-        m_num = _RE_LISTA_NUM.match(linea)
-        if m_num:
-            texto_item = f"{m_num.group(1)} {_resolver_citas_texto(m_num.group(2).strip(), bib)}"
-            apa_docx.parrafo(doc, texto_item, sangria=False)
-            i += 1
-            continue
-
-        # Comentarios HTML ignorados (una línea o multilínea)
-        if stripped.startswith("<!--"):
-            while i < total and "-->" not in lineas[i]:
-                i += 1
-            if i < total:
-                i += 1
-            continue
-
-        # Párrafo normal (agrupa líneas consecutivas no estructurales)
-        parr_lineas: List[str] = [stripped]
-        i += 1
-        while i < total:
-            sig = lineas[i].strip()
-            if (
-                not sig
-                or sig.startswith("#")
-                or sig.startswith("```")
-                or sig.startswith("$$")
-                or sig.startswith(">")
-                or sig in ("---", "***", "<!-- pagebreak -->", "\\newpage")
-                or _RE_IMAGEN.match(sig)
-                or _RE_LISTA_BULLET.match(lineas[i])
-                or _RE_LISTA_NUM.match(lineas[i])
-                or ("|" in sig and i + 1 < total and _RE_SEP_TABLA.match(lineas[i + 1]))
-            ):
-                break
-            parr_lineas.append(sig)
-            i += 1
-        texto_parr = _resolver_citas_texto(" ".join(parr_lineas), bib)
-        apa_docx.parrafo(doc, texto_parr)
-
-    # Criterios transversales declarados en frontmatter
-    transv = meta.get("transversales") or []
-    if isinstance(transv, str):
-        transv = [x.strip() for x in re.split(r"[,\s]+", transv) if x.strip()]
-    if transv and doc.paragraphs:
-        apa_docx.transversal(doc, *[str(x) for x in transv])
-
-    # Referencias automáticas si se citaron fuentes
     if bib._citadas:
-        apa_docx.referencias(doc, bib, criterios=criterios_ref)
+        apa_docx.referencias(doc, bib, criterios=doc_ir.criterios_referencias)
 
     apa_docx.guardar_documento(doc, ruta_salida)
     return ruta_salida
+
+
+def compilar_markdown(
+    ruta_md: Union[str, Path],
+    *,
+    salida: Optional[Union[str, Path]] = None,
+    tema: Optional[str] = None,
+    estilo_citas: Optional[str] = None,
+    tarea: Optional[Union[str, Path]] = None,
+) -> Path:
+    """Compila un archivo Markdown con frontmatter YAML a un `.docx` validable."""
+    doc_ir = ir_mod.parsear_archivo_markdown(ruta_md)
+    return compilar_ir_a_docx(
+        doc_ir,
+        salida=salida,
+        tema=tema,
+        estilo_citas=estilo_citas,
+        tarea=tarea,
+    )

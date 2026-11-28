@@ -4,9 +4,13 @@ Este documento especifica tres capacidades desacopladas del framework documental
 
 ---
 
-## 1. Compilador Declarativo Markdown/YAML (`plantillas/markdown_docx.py`)
+## 1. Compilador Declarativo Multi-Backend (`ir_documento.py`, `markdown_docx.py`, `backend_latex.py`, `backend_typst.py`)
 
-El módulo `markdown_docx.py` permite redactar documentos completos sin escribir código Python, preservando las garantías de trazabilidad de rúbrica, ecuaciones OMML vectoriales, tablas con layout fijo y auditoría estática sobre el `.docx` resultante.
+El compilador opera en dos fases: `plantillas/ir_documento.py` parsea el archivo Markdown + frontmatter YAML hacia una Representación Intermedia tipada (`DocumentoIR`), y el backend elegido (`--motor docx|latex|typst`) genera la salida final:
+
+- **`docx` (defecto, `markdown_docx.py`):** genera `.docx` + `.pdf` (LibreOffice) con marcadores XML de rúbrica, ecuaciones OMML y auditoría estática.
+- **`latex` (`backend_latex.py`):** genera `.tex` + `_referencias.bib` con presets `paper` (1 columna estilo Google Research `XCharter`), `ieee` (2 columnas) y `apa7`, preservando el 100% del LaTeX matemático nativo (`align`, matrices, integrales) y compilando opcionalmente con `tectonic`/`xelatex`/`pdflatex`.
+- **`typst` (`backend_typst.py`):** genera `.typ` + `_referencias.bib` con presets `paper`, `ieee` (2 columnas) y `apa7`, y compila a PDF en milisegundos mediante `pip install -e ".[typst]"`.
 
 El parser YAML integrado opera sin dependencias externas obligatorias (delega a `PyYAML` únicamente si está instalado en el entorno).
 
@@ -16,7 +20,8 @@ El parser YAML integrado opera sin dependencias externas obligatorias (delega a 
 ---
 titulo: "Título del Documento"
 subtitulo: "Subtítulo o Materia"
-tema: apa7                     # apa7 | paper (arxiv/preprint) | nombre_tema_json | ruta/theme.json
+motor: docx                    # docx (defecto) | latex | typst
+tema: apa7                     # apa7 | paper (arxiv/preprint) | ieee | nombre_tema_json | ruta/theme.json
 estilo_citas: apa7             # apa7 | ieee | vancouver
 modalidad: individual          # individual | grupal
 autor: "Ana Pérez"             # o lista en integrantes: ["Ana Pérez", "Luis Gómez"]
@@ -28,6 +33,8 @@ fecha: "2026"
 indice: false
 resumen: "Resumen ejecutivo del documento."
 palabras_clave: [Markdown, YAML, OMML]
+enlaces: ["GitHub: github.com/ejemplo/repo", "Web: ejemplo.org"]  # opcional (modo paper/latex/typst)
+contacto: "autor@institucion.edu"                                  # opcional (pie pág. 1 en modo paper/latex/typst)
 transversales: [C4]            # criterios de rúbrica aplicados a todo el documento
 criterios_referencias: [C3]    # opcional; también se puede marcar con # Referencias {#C3}
 salida: "informe_final.docx"   # opcional; por defecto usa el nombre del archivo .md
@@ -64,9 +71,11 @@ referencias:
 # Compilar cualquier archivo Markdown/YAML independiente
 ./tareas compilar examples/ejemplo_markdown/documento.md
 ./tareas compilar documento.md --tema paper --citas ieee --sin-pdf
+./tareas compilar documento.md --motor latex --tema paper
+./tareas compilar documento.md --motor typst --tema ieee --citas ieee
 
 # Compilar documento.md dentro de una tarea con auditoría de TAREA.md
-./tareas generar materias/<materia>/<tarea> --desde-md
+./tareas generar materias/<materia>/<tarea> --desde-md [--motor docx|latex|typst]
 ```
 
 ---

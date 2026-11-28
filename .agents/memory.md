@@ -10,7 +10,8 @@
   - `plantillas/extractor_tema.py`: extractor automático de temas desde cualquier `.docx` (`./tareas temas --extraer <archivo.docx>`), infiriendo márgenes, tipografía, paleta cromática, estilo de tabla e imágenes embebidas en `themes/local/<nombre>/`.
   - `plantillas/formato_institucional.py`: `MotorInstitucional` implementando `BaseDocumentEngine` y registrado en `motor_base.py` junto a `MotorAPA7` (`apa7` e `institucional`).
   - `plantillas/apa_docx.py`: motor APA 7 refinado (US Letter 8.5"x11", numeración `PAGE` en Times New Roman 12 pt, `widow_control=True`, `Bibliografia(estilo="apa7|ieee|vancouver")` sin doble punto final) con soporte para temas JSON y re-exportación directa de `omml` y `bloques`.
-  - `plantillas/markdown_docx.py`: compilador declarativo Markdown + frontmatter YAML hacia `.docx` (`tareas compilar` / `tareas generar --desde-md`), con parser YAML integrado sin dependencias externas.
+  - `plantillas/ir_documento.py`, `plantillas/markdown_docx.py`, `plantillas/backend_latex.py` y `plantillas/backend_typst.py`: compilador declarativo en dos fases (IR tipado `DocumentoIR` + `generar_bibtex` -> WordML `.docx`, LaTeX `.tex`/`.bib` o Typst `.typ`/`.bib`) seleccionable vía `--motor docx|latex|typst` (`tareas compilar` / `tareas generar --desde-md`), con parser YAML integrado sin dependencias externas.
+  - `plantillas/tablas_docx.py`: tablas fijas `apa`/`grid` y bloques de código WordML desacoplados de `Pillow` (re-exportados en `visual.py`).
   - `plantillas/preview_tema.py`: vistas previas de temas (`tareas temas --preview`) y catálogo comparativo de estilos (`tareas estilos [--catalogo]`).
 - **Calidad Estática y Seguridad:**
   - `comprobar.py` valida cobertura de rúbricas (marcadores XML `rubrica_C*`), proporcionalidad de palabras, correspondencia biyectiva citas/referencias (`apa7`, `ieee` `[N]` y `vancouver` `(N)`), fugas LaTeX/Markdown y prohíbe cajas de llamada coloreadas o barras laterales de acento ("estética IA").

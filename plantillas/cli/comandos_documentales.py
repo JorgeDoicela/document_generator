@@ -11,14 +11,25 @@ if _PLANTILLAS_DIR not in sys.path:
     sys.path.insert(0, _PLANTILLAS_DIR)
 
 if __package__ and "." in __package__:
+    from .. import (
+        backend_latex,
+        backend_typst,
+        ficha,
+        ir_documento,
+        markdown_docx,
+        plataforma,
+        verificador_citas,
+    )
     from .. import comprobar as comp
     from .. import esqueleto as esq
-    from .. import ficha, markdown_docx, plataforma, verificador_citas
     from .. import rubrica as rub
 else:
+    import backend_latex  # type: ignore[no-redef]
+    import backend_typst  # type: ignore[no-redef]
     import comprobar as comp  # type: ignore[no-redef]
     import esqueleto as esq  # type: ignore[no-redef]
     import ficha  # type: ignore[no-redef]
+    import ir_documento  # type: ignore[no-redef]
     import markdown_docx  # type: ignore[no-redef]
     import plataforma  # type: ignore[no-redef]
     import rubrica as rub  # type: ignore[no-redef]
@@ -102,6 +113,54 @@ def cmd_esqueleto(
     print("  Cada sección lleva un comentario con su criterio, peso y extensión orientativa.")
 
 
+def _ejecutar_backend_cientifico(
+    doc_ir: ir_documento.DocumentoIR,
+    motor: str,
+    args,
+    ruta_relativa_fn: Callable[[Path], str],
+    *,
+    salida: Optional[str] = None,
+) -> int:
+    """Ejecuta el backend LaTeX o Typst y devuelve código de salida (0 OK o solo exportación; 1 si falló compilación)."""
+    sin_pdf = bool(getattr(args, "sin_pdf", False))
+    tema = getattr(args, "tema", None)
+    citas = getattr(args, "citas", None)
+
+    if motor == "latex":
+        res_tex = backend_latex.compilar_ir_a_latex(
+            doc_ir, salida=salida, tema=tema, estilo_citas=citas, compilar_pdf=not sin_pdf
+        )
+        print(f"LaTeX generado: {ruta_relativa_fn(res_tex.ruta_tex)}")
+        if res_tex.ruta_bib:
+            print(f"BibTeX generado: {ruta_relativa_fn(res_tex.ruta_bib)}")
+        if not sin_pdf:
+            if res_tex.ruta_pdf:
+                print(f"PDF generado ({res_tex.compilador_usado}): {ruta_relativa_fn(res_tex.ruta_pdf)}")
+            elif res_tex.error_compilacion:
+                if res_tex.compilador_usado is not None:
+                    print(f"[error] {res_tex.error_compilacion}", file=sys.stderr)
+                    return 1
+                print(f"[aviso] {res_tex.error_compilacion}")
+                print("        Los archivos .tex/.bib quedan listos para Overleaf, arXiv o tectonic/xelatex.")
+        return 0
+
+    res_typ = backend_typst.compilar_ir_a_typst(
+        doc_ir, salida=salida, tema=tema, estilo_citas=citas, compilar_pdf=not sin_pdf
+    )
+    print(f"Typst generado: {ruta_relativa_fn(res_typ.ruta_typ)}")
+    if res_typ.ruta_bib:
+        print(f"BibTeX generado: {ruta_relativa_fn(res_typ.ruta_bib)}")
+    if not sin_pdf:
+        if res_typ.ruta_pdf:
+            print(f"PDF generado ({res_typ.motor_usado}): {ruta_relativa_fn(res_typ.ruta_pdf)}")
+        elif res_typ.error_compilacion:
+            if res_typ.motor_usado is not None:
+                print(f"[error] {res_typ.error_compilacion}", file=sys.stderr)
+                return 1
+            print(f"[aviso] {res_typ.error_compilacion}")
+    return 0
+
+
 def cmd_generar(
     args,
     carpeta_tarea_fn: Callable[[str], Path],
@@ -120,8 +179,15 @@ def cmd_generar(
         if not doc_md.exists():
             sys.exit(f"No existe {ruta_relativa_fn(doc_md)}")
         try:
-            markdown_docx.compilar_markdown(
-                doc_md,
+            doc_ir = ir_documento.parsear_archivo_markdown(doc_md)
+        except (FileNotFoundError, ValueError, KeyError) as exc:
+            sys.exit(f"Error al parsear {ruta_relativa_fn(doc_md)}: {exc}")
+        motor = str(getattr(args, "motor", None) or doc_ir.meta.get("motor") or "docx").strip().lower()
+        if motor in ("latex", "typst"):
+            sys.exit(_ejecutar_backend_cientifico(doc_ir, motor, args, ruta_relativa_fn))
+        try:
+            markdown_docx.compilar_ir_a_docx(
+                doc_ir,
                 tema=getattr(args, "tema", None),
                 estilo_citas=getattr(args, "citas", None),
                 tarea=carpeta,
@@ -158,13 +224,32 @@ def cmd_compilar(
     convertir_pdf_fn: Callable[[list, Optional[Path]], int],
     raiz: Path,
 ) -> None:
-    """Compila un archivo Markdown con frontmatter YAML a .docx y opcionalmente .pdf."""
+    """Compila un archivo Markdown con frontmatter YAML mediante el motor elegido (docx, latex o typst)."""
     origen = Path(args.archivo).resolve()
     if not origen.is_file():
         sys.exit(f"No existe el archivo Markdown: {args.archivo}")
+
     try:
-        docx_generado = markdown_docx.compilar_markdown(
-            origen,
+        doc_ir = ir_documento.parsear_archivo_markdown(origen)
+    except (FileNotFoundError, ValueError, KeyError) as exc:
+        sys.exit(f"Error al parsear {origen.name}: {exc}")
+
+    motor = str(getattr(args, "motor", None) or doc_ir.meta.get("motor") or "docx").strip().lower()
+    if motor not in ("docx", "latex", "typst"):
+        sys.exit(f"Motor de compilación no soportado: {motor!r} (usa: docx, latex o typst).")
+
+    if motor in ("latex", "typst"):
+        sys.exit(
+            _ejecutar_backend_cientifico(
+                doc_ir, motor, args, ruta_relativa_fn, salida=getattr(args, "salida", None)
+            )
+        )
+
+    sin_pdf = bool(getattr(args, "sin_pdf", False))
+
+    try:
+        docx_generado = markdown_docx.compilar_ir_a_docx(
+            doc_ir,
             salida=getattr(args, "salida", None),
             tema=getattr(args, "tema", None),
             estilo_citas=getattr(args, "citas", None),
@@ -188,7 +273,7 @@ def cmd_compilar(
         ok = ok and inf_citas.ok()
 
     fallo_pdf = False
-    if not getattr(args, "sin_pdf", False):
+    if not sin_pdf:
         print()
         fallo_pdf = convertir_pdf_fn([docx_generado], raiz) > 0
     else:

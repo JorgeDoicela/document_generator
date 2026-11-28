@@ -57,6 +57,18 @@ def cmd_verificar(_args, raiz: Path, git_fn: Callable) -> None:
     soffice = plataforma.buscar_libreoffice()
     informe(bool(soffice), soffice or "no instalado: sin él no se generan los PDF")
 
+    print("Backends científicos opcionales (LaTeX / Typst)")
+    latex_bin = plataforma.buscar_compilador_latex()
+    if latex_bin:
+        print(f"  [ok]    LaTeX disponible ({latex_bin[0]}: {latex_bin[1]})")
+    else:
+        print("  [--]    LaTeX no instalado (opcional; --motor latex igual exporta .tex + .bib)")
+    typst_bin = plataforma.buscar_typst()
+    if typst_bin:
+        print(f"  [ok]    Typst disponible ({typst_bin})")
+    else:
+        print("  [--]    Typst no instalado (opcional; instala con: pip install -e \".[typst]\")")
+
     print("Control de versiones (git)")
     try:
         r = git_fn("ls-files", check=False, capturar=True)

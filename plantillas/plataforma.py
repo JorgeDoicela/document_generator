@@ -224,6 +224,34 @@ def buscar_libreoffice() -> Optional[str]:
     return None
 
 
+def buscar_compilador_latex() -> Optional[tuple[str, str]]:
+    """Localiza un compilador LaTeX disponible: devuelve (nombre, ruta_binario) o None.
+
+    Prioridad: `LATEX_BIN` -> `tectonic` -> `xelatex` -> `lualatex` -> `pdflatex`.
+    """
+    override = os.environ.get("LATEX_BIN", "").strip()
+    if override:
+        ruta_ov = Path(override)
+        if ruta_ov.is_file():
+            return (ruta_ov.stem.lower(), str(ruta_ov))
+
+    for nombre in ("tectonic", "xelatex", "lualatex", "pdflatex"):
+        encontrado = shutil.which(nombre)
+        if encontrado:
+            return (nombre, encontrado)
+    return None
+
+
+def buscar_typst() -> Optional[str]:
+    """Localiza el backend Typst: devuelve `'python:typst'` si el paquete PyPI está instalado,
+    la ruta al binario `typst` si está en PATH, o None."""
+    import importlib.util
+
+    if importlib.util.find_spec("typst") is not None:
+        return "python:typst"
+    return shutil.which("typst")
+
+
 def entorno_libreoffice(tmp_dir: Path) -> dict[str, str]:
     """Prepara las variables de entorno para aislar temporales de LibreOffice en cualquier SO."""
     tmp_str = str(tmp_dir)

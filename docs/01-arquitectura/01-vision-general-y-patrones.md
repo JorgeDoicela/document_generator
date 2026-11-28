@@ -84,7 +84,10 @@ El software está desacoplado en componentes con responsabilidades bien delimita
 | `apa_docx.py` | Motor de maquetación bajo el estándar formal APA 7 (`MotorAPA7`). | `nuevo_documento()`, `titulo()`, `parrafo()`, `referencias()` |
 | `bibliografia.py` | Gestor bibliográfico multi-estilo desacoplado (APA 7, IEEE y Vancouver). | `Bibliografia`, `ESTILOS_CITACION` |
 | `formato_institucional.py` | Motor configurable por temas JSON (`MotorInstitucional`). | `nuevo_documento_tematico()`, `titulo_seccion()`, `marcar_transversal()` |
-| `markdown_docx.py` | Compilador declarativo de Markdown + YAML frontmatter hacia WordML (`.docx`). | `compilar_markdown()`, `extraer_frontmatter()` |
+| `ir_documento.py` | Representación Intermedia tipada (`DocumentoIR`) y parser Markdown/YAML único. | `parsear_markdown()`, `parsear_archivo_markdown()`, `extraer_frontmatter()` |
+| `markdown_docx.py` | Backend declarativo IR hacia WordML (`.docx`). | `compilar_markdown()`, `compilar_ir_a_docx()` |
+| `backend_latex.py` | Backend científico IR hacia LaTeX (`.tex` + `.bib` + compilación opcional `tectonic`/`xelatex`). | `renderizar_latex()`, `compilar_ir_a_latex()` |
+| `backend_typst.py` | Backend científico IR hacia Typst (`.typ` + `.bib` + compilación PDF instantánea). | `renderizar_typst()`, `compilar_ir_a_typst()` |
 | `temas.py` / `extractor_tema.py` | Presets oficiales `apa7` y `paper`, carga JSON (`themes/` y `themes/local/`) y extracción automática desde `.docx`. | `cargar_tema()`, `listar_temas()`, `extraer_tema_desde_docx()` |
 | `preview_tema.py` | Generación de vistas previas de temas y catálogo visual comparativo de estilos. | `generar_preview_tema()`, `generar_catalogo_estilos()`, `obtener_catalogo_estilos()` |
 | `omml.py` / `bloques.py` / `openxml_utils.py` | Ecuaciones matemáticas OMML vectoriales, bloques editoriales universales y helpers OpenXML idempotentes. | `formula_bloque()`, `parrafo_estructurado()`, `enunciado_formal()`, `tabla_academica()`, `fijar_fuente_run()` |

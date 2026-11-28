@@ -105,9 +105,10 @@ Reescribe `generar_documento.py` estructurando una sección por cada criterio de
 
 Compila el documento Word (desde `generar_documento.py` o `documento.md`), ejecuta la auditoría estática y exporta a PDF.
 
-* **Sintaxis:** `tareas generar <ruta_tarea> [--desde-md] [--tema TEMA] [--citas ESTILO] [--sin-pdf]`
+* **Sintaxis:** `tareas generar <ruta_tarea> [--desde-md] [--motor docx|latex|typst] [--tema TEMA] [--citas ESTILO] [--sin-pdf]`
 * **Opciones:**
   - `--desde-md`: Compila `documento.md` mediante el compilador declarativo Markdown/YAML en lugar de ejecutar `generar_documento.py` (también se activa automáticamente si existe `documento.md` sin `generar_documento.py`).
+  - `--motor {docx,latex,typst}`: Motor de salida al compilar `documento.md` (por defecto `docx`).
   - `--tema TEMA`: Sobrescribe el tema documental declarado al compilar desde `documento.md`.
   - `--citas {apa7,ieee,vancouver}`: Sobrescribe el estilo de citación al compilar desde `documento.md`.
   - `--sin-pdf`: Omite la invocación a LibreOffice, generando únicamente el `.docx` y validando la rúbrica.
@@ -205,15 +206,16 @@ Gestiona los temas documentales del framework (`plantillas/temas.py`, `plantilla
 
 ### 13. `compilar`
 
-Compila cualquier archivo Markdown con frontmatter YAML a `.docx` y opcionalmente `.pdf` sin necesidad de escribir scripts Python.
+Compila cualquier archivo Markdown con frontmatter YAML mediante el motor seleccionado (`docx`, `latex` o `typst`) sin necesidad de escribir scripts Python.
 
-* **Sintaxis:** `tareas compilar <archivo.md> [--salida <archivo.docx>] [--tema TEMA] [--citas apa7|ieee|vancouver] [--sin-pdf]`
+* **Sintaxis:** `tareas compilar <archivo.md> [--motor docx|latex|typst] [--salida <ruta>] [--tema TEMA] [--citas apa7|ieee|vancouver] [--sin-pdf]`
 * **Opciones:**
-  - `--salida` / `-o`: Ruta personalizada del `.docx` de salida (por defecto usa el nombre del archivo `.md` o el campo `salida:` del frontmatter).
-  - `--tema`: Sobrescribe el tema declarado en el frontmatter.
+  - `--motor`: Motor de salida (`docx` por defecto; `latex` genera `.tex` + `_referencias.bib` + PDF con `tectonic`/`xelatex`; `typst` genera `.typ` + `_referencias.bib` + PDF con `typst`).
+  - `--salida` / `-o`: Ruta personalizada del archivo de salida (por defecto usa el nombre del `.md` o el campo `salida:` del frontmatter).
+  - `--tema`: Sobrescribe el tema declarado en el frontmatter (`apa7`, `paper`, `ieee` o tema JSON).
   - `--citas`: Sobrescribe el estilo de citación (`apa7`, `ieee` o `vancouver`).
-  - `--sin-pdf`: Genera únicamente el `.docx` sin invocar LibreOffice.
-* **Comportamiento:** Si en la carpeta del `.md` existe un archivo `TAREA.md`, ejecuta automáticamente `comprobar()` y actualiza la cobertura de rúbrica.
+  - `--sin-pdf`: Genera únicamente el archivo fuente (`.docx`, `.tex` o `.typ`) sin compilar a PDF.
+* **Comportamiento:** En modo `docx`, si en la carpeta del `.md` existe un archivo `TAREA.md`, ejecuta automáticamente `comprobar()` y actualiza la cobertura de rúbrica.
 
 ---
 

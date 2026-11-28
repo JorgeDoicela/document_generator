@@ -18,6 +18,7 @@ El documento generado mediante `nuevo_documento()` configura los parámetros del
 | Interlineado | Doble (2.0) | `Normal.paragraph_format.line_spacing = 2.0` |
 | Espaciado entre Párrafos | 0 pt antes, 0 pt después | `space_before = Pt(0)`, `space_after = Pt(0)`, `widow_control = True` |
 | Sangría de Primera Línea | 0.5 pulgadas (1.27 cm) | `first_line_indent = Inches(0.5)` |
+| Resumen y Palabras Clave (Sec. 2.9–2.10) | Título centrado negrita, párrafo sin sangría, `*Palabras clave:*` con sangría 0.5" | `resumen_apa(doc, texto, palabras_clave=...)` / `nuevo_documento(..., resumen=...)` |
 | Cita Larga en Bloque (≥ 40 pal.) | Sangría izquierda 0.5", doble espacio, sin comillas | `cita_bloque(doc, texto, cita=...)` |
 | Apéndices | Página nueva, Heading 1 centrado en negrita | `apendice(doc, titulo_apendice, letra="A")` |
 | Márgenes de Página | 1 pulgada (2.54 cm) en los 4 lados | `top_margin = Inches(1.0)`, `header_distance = Inches(0.5)` |
@@ -73,9 +74,8 @@ bib.agregar(
     "russell_norvig",
     ["Russell, S.", "Norvig, P."],
     2021,
-    "Artificial Intelligence: A Modern Approach",
-    editorial="Pearson",
-    edicion="4.ª ed."
+    "Artificial Intelligence: A Modern Approach (4.ª ed.)",
+    "Pearson",
 )
 
 # Artículo de revista o reporte institucional
@@ -84,8 +84,8 @@ bib.agregar(
     ["National Institute of Standards and Technology"],
     2012,
     "Computer Security Incident Handling Guide",
-    informe="Special Publication 800-61 Rev. 2",
-    doi="https://doi.org/10.6028/NIST.SP.800-61r2"
+    detalles="Special Publication 800-61 Rev. 2",
+    url="https://doi.org/10.6028/NIST.SP.800-61r2",
 )
 ```
 
