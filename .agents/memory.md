@@ -5,7 +5,8 @@
 - **Núcleo Desacoplado:**
   - `plantillas/omml.py`: conversor LaTeX -> Unicode -> OMML (`<m:oMathPara>`) compatible con Word y LibreOffice sin caracteres rotos (`¿`), con segmentación automática de fórmulas extensas (> 75 caracteres).
   - `plantillas/bloques.py`: componentes editoriales universales (`agregar_texto_enriquecido` con soporte Markdown + `` `código inline` ``, `parrafo_estructurado`, `enunciado_formal`, `codigo_bloque`, `tabla_academica`, `caja_captura_evidencia`, `resumen_ejecutivo`, `insertar_indice_automatico`, `aplicar_metadatos`).
-  - `plantillas/temas.py`: sistema de temas configurables (`TemaDocumental`) con `apa7` como único preset integrado oficial y carga dinámica desde archivos `theme.json` (`themes/` y `themes/local/`).
+  - `plantillas/temas.py`: sistema de temas configurables (`TemaDocumental`) con presets integrados oficiales `apa7` y `paper` (`arxiv`/`preprint`) y carga dinámica desde archivos `theme.json` (`themes/` y `themes/local/`).
+  - `plantillas/bibliografia.py` y `plantillas/openxml_utils.py`: gestor bibliográfico multi-estilo (`apa7`, `ieee`, `vancouver`) y utilidades OpenXML idempotentes desacopladas de los motores documentales.
   - `plantillas/extractor_tema.py`: extractor automático de temas desde cualquier `.docx` (`./tareas temas --extraer <archivo.docx>`), infiriendo márgenes, tipografía, paleta cromática, estilo de tabla e imágenes embebidas en `themes/local/<nombre>/`.
   - `plantillas/formato_institucional.py`: `MotorInstitucional` implementando `BaseDocumentEngine` y registrado en `motor_base.py` junto a `MotorAPA7` (`apa7` e `institucional`).
   - `plantillas/apa_docx.py`: motor APA 7 refinado (US Letter 8.5"x11", numeración `PAGE` en Times New Roman 12 pt, `widow_control=True`, `Bibliografia(estilo="apa7|ieee|vancouver")` sin doble punto final) con soporte para temas JSON y re-exportación directa de `omml` y `bloques`.

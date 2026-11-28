@@ -20,7 +20,9 @@ if __package__ in (None, ""):
     import bloques
     import config
     import omml
+    import openxml_utils as _oxml
     import temas
+    from bibliografia import Bibliografia
     from motor_base import (
         PREFIJO_MARCA,
         SUFIJO_TRANSVERSAL,
@@ -30,6 +32,8 @@ if __package__ in (None, ""):
     )
 else:
     from . import bloques, config, omml, temas
+    from . import openxml_utils as _oxml
+    from .bibliografia import Bibliografia
     from .motor_base import (
         PREFIJO_MARCA,
         SUFIJO_TRANSVERSAL,
@@ -59,17 +63,7 @@ def _set_numero_pagina(parrafo: Any, tema: temas.TemaDocumental) -> None:
         r_txt.font.size = Pt(9.0)
         r_txt.font.color.rgb = tema.rgb_secundario()
 
-    run = parrafo.add_run()
-    for _instr, tipo in ((None, "begin"), ("PAGE", "instrText"), (None, "separate"), (None, "end")):
-        el = OxmlElement("w:fldChar") if tipo != "instrText" else OxmlElement("w:instrText")
-        if tipo == "instrText":
-            el.set(qn("xml:space"), "preserve")
-            el.text = " PAGE "
-        else:
-            el.set(qn("w:fldCharType"), tipo)
-            if tipo == "begin":
-                el.set(qn("w:dirty"), "true")
-        run._r.append(el)
+    run = _oxml.agregar_campo_word(parrafo, "PAGE")
     bloques.fijar_fuente_run(run, tema.fuente)
     run.font.size = Pt(9.5)
     run.font.color.rgb = tema.rgb_secundario()
@@ -92,36 +86,7 @@ def _borde_inferior_parrafo(parrafo: Any, color_hex: str = "D1D5DB", sz: str = "
 
 def _aplicar_estilos_base(doc: Any, t: temas.TemaDocumental) -> None:
     """Sincroniza docDefaults y los estilos nativos de Word (Normal, Heading 1..5, List Bullet) con el tema."""
-    def _fijar_rfonts(rpr: Any, nombre: str) -> None:
-        for viejo in rpr.findall(qn("w:rFonts")):
-            rpr.remove(viejo)
-        fuentes = OxmlElement("w:rFonts")
-        for attr in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
-            fuentes.set(qn(attr), nombre)
-        rpr.insert(0, fuentes)
-
-    # Fijar w:docDefaults para evitar herencia residual de Calibri en Word/LibreOffice
-    styles_el = doc.styles.element
-    doc_defaults = styles_el.find(qn("w:docDefaults"))
-    if doc_defaults is None:
-        doc_defaults = OxmlElement("w:docDefaults")
-        styles_el.insert(0, doc_defaults)
-    rpr_def = doc_defaults.find(qn("w:rPrDefault"))
-    if rpr_def is None:
-        rpr_def = OxmlElement("w:rPrDefault")
-        doc_defaults.insert(0, rpr_def)
-    rpr_global = rpr_def.find(qn("w:rPr"))
-    if rpr_global is None:
-        rpr_global = OxmlElement("w:rPr")
-        rpr_def.append(rpr_global)
-    _fijar_rfonts(rpr_global, t.fuente)
-    half_pts = str(int(round(t.tamano_cuerpo * 2)))
-    for tag in ("w:sz", "w:szCs"):
-        for viejo_sz in rpr_global.findall(qn(tag)):
-            rpr_global.remove(viejo_sz)
-        sz_el = OxmlElement(tag)
-        sz_el.set(qn("w:val"), half_pts)
-        rpr_global.append(sz_el)
+    _oxml.configurar_doc_defaults(doc, t.fuente, t.tamano_cuerpo)
 
     if "Normal" in doc.styles:
         normal = doc.styles["Normal"]
@@ -129,13 +94,8 @@ def _aplicar_estilos_base(doc: Any, t: temas.TemaDocumental) -> None:
         normal.font.size = Pt(t.tamano_cuerpo)
         normal.font.color.rgb = t.rgb_texto()
         rpr_normal = normal.element.get_or_add_rPr()
-        _fijar_rfonts(rpr_normal, t.fuente)
-        for viejo_lang in rpr_normal.findall(qn("w:lang")):
-            rpr_normal.remove(viejo_lang)
-        lang_el = OxmlElement("w:lang")
-        for attr in ("w:val", "w:eastAsia", "w:bidi"):
-            lang_el.set(qn(attr), "es-ES")
-        rpr_normal.append(lang_el)
+        _oxml.fijar_fuente_rpr(rpr_normal, t.fuente)
+        _oxml.configurar_idioma_rpr(rpr_normal)
         normal.paragraph_format.line_spacing = t.interlineado
         normal.paragraph_format.space_after = Pt(t.espacio_despues)
         normal.paragraph_format.widow_control = True
@@ -157,7 +117,7 @@ def _aplicar_estilos_base(doc: Any, t: temas.TemaDocumental) -> None:
         est.font.bold = True
         est.font.italic = nivel in (3, 5)
         est.font.color.rgb = t.rgb_primario() if nivel == 1 else t.rgb_texto()
-        _fijar_rfonts(est.element.get_or_add_rPr(), t.fuente)
+        _oxml.fijar_fuente_rpr(est.element.get_or_add_rPr(), t.fuente)
         pf = est.paragraph_format
         pf.alignment = WD_ALIGN_PARAGRAPH.CENTER if (nivel == 1 and t.h1_centrado) else WD_ALIGN_PARAGRAPH.LEFT
         pf.line_spacing = t.interlineado
@@ -273,34 +233,21 @@ def aplicar_portada(
         except Exception:
             pass
 
-    if grupo and grupo.strip().lower() in ("n/a", "na", "ninguno", "ninguna", "-", "no aplica", "none"):
-        grupo = None
-
-    lista_integrantes: List[str] = []
-    if isinstance(integrantes, str):
-        lista_integrantes = [i.strip() for i in re.split(r"[,;\n]+", integrantes) if i.strip()]
-    elif isinstance(integrantes, (list, tuple)):
-        lista_integrantes = [str(i).strip() for i in integrantes if str(i).strip()]
-
-    mod_str = (str(modalidad) if modalidad is not None else "").strip().lower()
-    if mod_str in ("individual", "solo", "unipersonal"):
-        es_grupal = False
-    elif mod_str in ("grupal", "grupo", "en equipo", "equipo"):
-        es_grupal = True
+    if __package__ in (None, ""):
+        import ficha as _ficha_mod
     else:
-        es_grupal = bool(grupo) or len(lista_integrantes) > 1
+        from . import ficha as _ficha_mod
 
-    if not lista_integrantes:
-        if es_grupal and cfg.get("INTEGRANTES_DEFECTO"):
-            lista_integrantes = [i.strip() for i in cfg["INTEGRANTES_DEFECTO"].split(",") if i.strip()]
-        elif cfg.get("NOMBRE_ESTUDIANTE"):
-            nombre_env = cfg["NOMBRE_ESTUDIANTE"]
-            if es_grupal and "," in nombre_env:
-                lista_integrantes = [i.strip() for i in nombre_env.split(",") if i.strip()]
-            else:
-                lista_integrantes = [nombre_env]
-        else:
-            lista_integrantes = ["Autor"]
+    integ_arg: str | list[str] | tuple[str, ...] | None = (
+        list(integrantes) if isinstance(integrantes, Sequence) and not isinstance(integrantes, str) else integrantes
+    )
+    es_grupal, grupo, lista_integrantes = _ficha_mod.normalizar_autoria(
+        modalidad=modalidad,
+        grupo=grupo,
+        integrantes=integ_arg,
+        cfg=cfg,
+        defecto_autor="Autor",
+    )
 
     configurar_pagina(doc, tema=t, titulo_corriente=titulo)
 
@@ -636,6 +583,35 @@ tabla_academica = bloques.tabla_academica
 tabla_institucional = tabla
 
 if __package__ in (None, ""):
-    from apa_docx import Bibliografia, referencias, salto_de_pagina, vinieta
+    from apa_docx import referencias, salto_de_pagina, vinieta
 else:
-    from .apa_docx import Bibliografia, referencias, salto_de_pagina, vinieta  # noqa: F401
+    from .apa_docx import referencias, salto_de_pagina, vinieta  # noqa: F401
+
+__all__ = [
+    "Bibliografia",
+    "MotorInstitucional",
+    "aplicar_metadatos",
+    "aplicar_portada",
+    "caja_captura_evidencia",
+    "codigo_bloque",
+    "configurar_pagina",
+    "dividir_formula_larga",
+    "enunciado_formal",
+    "formula_bloque",
+    "guardar_documento",
+    "insertar_indice_automatico",
+    "marcar_transversal",
+    "normalizar_latex_a_unicode",
+    "nuevo_documento_tematico",
+    "parrafo",
+    "referencias",
+    "rellenar_indice",
+    "resumen_ejecutivo",
+    "salto_de_pagina",
+    "tabla",
+    "tabla_academica",
+    "tabla_institucional",
+    "texto_a_omml",
+    "titulo_seccion",
+    "vinieta",
+]

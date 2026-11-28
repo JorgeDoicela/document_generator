@@ -8,6 +8,7 @@ Centraliza la construcción tipográfica agnóstica de universidad o formato:
   índices automáticos TOC nativos y metadatos Core Properties.
 """
 import re
+import sys
 from pathlib import Path
 from typing import Any, List, Optional, Sequence, Union
 
@@ -15,6 +16,12 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import openxml_utils as _oxml
+else:
+    from . import openxml_utils as _oxml
 
 NEGRO = RGBColor(20, 20, 20)
 GRIS_OSCURO = RGBColor(60, 60, 60)
@@ -48,40 +55,20 @@ def _estilo_tabla_de_doc(doc: Any, defecto: str = "grid") -> str:
 
 def fijar_fuente_run(run: Any, nombre: str) -> None:
     """Fija la fuente en los cuatro grupos de alfabetos WordML para evitar fallbacks."""
-    run.font.name = nombre
-    rpr = run._element.get_or_add_rPr()
-    for viejo in rpr.findall(qn("w:rFonts")):
-        rpr.remove(viejo)
-    fuentes = OxmlElement("w:rFonts")
-    for atributo in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
-        fuentes.set(qn(atributo), nombre)
-    rpr.insert(0, fuentes)
+    _oxml.fijar_fuente_run(run, nombre)
 
 
 _fijar_fuente_run = fijar_fuente_run
 
 
 def set_borde_celda(celda: Any, color: str = "CCCCCC", tam: str = "4") -> None:
-    """Aplica bordes uniformes a una celda de tabla en WordML."""
-    tc_pr = celda._tc.get_or_add_tcPr()
-    bordes = OxmlElement("w:tcBorders")
-    for lado in ("top", "left", "bottom", "right"):
-        el = OxmlElement(f"w:{lado}")
-        el.set(qn("w:val"), "single")
-        el.set(qn("w:sz"), tam)
-        el.set(qn("w:color"), color)
-        bordes.append(el)
-    tc_pr.append(bordes)
+    """Aplica bordes uniformes a una celda de tabla en WordML (idempotente)."""
+    _oxml.set_borde_celda(celda, color=color, tam=tam)
 
 
 def sombrear_celda(celda: Any, hexcolor: str = "F2F2F2") -> None:
-    """Aplica sombreado de fondo sólido a una celda."""
-    tc_pr = celda._tc.get_or_add_tcPr()
-    shd = OxmlElement("w:shd")
-    shd.set(qn("w:val"), "clear")
-    shd.set(qn("w:color"), "auto")
-    shd.set(qn("w:fill"), hexcolor)
-    tc_pr.append(shd)
+    """Aplica sombreado de fondo sólido a una celda (idempotente)."""
+    _oxml.sombrear_celda(celda, hexcolor=hexcolor)
 
 
 def agregar_texto_enriquecido(
@@ -327,9 +314,9 @@ def tabla_academica(
 ) -> Any:
     """Genera una tabla editorial con layout fijo (w:tblLayout='fixed') y anchos proporcionales."""
     try:
-        from plantillas.visual import resolver_estilo_tabla, tabla_estilizada
+        from plantillas.tablas_docx import resolver_estilo_tabla, tabla_estilizada
     except ImportError:
-        from visual import resolver_estilo_tabla, tabla_estilizada  # type: ignore[no-redef]
+        from tablas_docx import resolver_estilo_tabla, tabla_estilizada  # type: ignore[no-redef]
 
     f_activa = fuente or _fuente_de_doc(doc, "Arial")
     defecto_activo = estilo_defecto or _estilo_tabla_de_doc(doc, "grid")
@@ -492,7 +479,9 @@ def insertar_indice_automatico(
     run._r.append(t_prev)
     run._r.append(fld_end)
 
-    doc.__dict__.setdefault("_rubric_driven", {})["indice"] = run
+    meta_doc = doc.__dict__.setdefault("_rubric_driven", {})
+    meta_doc["indice"] = run
+    meta_doc["indice_niveles"] = niveles
 
     # Marcar actualización automática de campos al abrir el archivo en Word/LibreOffice
     settings = doc.settings.element
@@ -514,15 +503,22 @@ def rellenar_indice(doc: Any) -> None:
     headless no recalcula TOC al exportar a PDF, por lo que esta población previa
     garantiza que el PDF nunca muestre un índice en blanco.
     """
-    run = doc.__dict__.get("_rubric_driven", {}).get("indice")
+    meta_doc = doc.__dict__.get("_rubric_driven", {})
+    run = meta_doc.get("indice")
     if run is None:
         return
+    niveles_spec = str(meta_doc.get("indice_niveles", "1-3"))
+    m_rango = re.fullmatch(r"\s*(\d)\s*-\s*(\d)\s*", niveles_spec)
+    min_niv, max_niv = (int(m_rango.group(1)), int(m_rango.group(2))) if m_rango else (1, 3)
+
     entradas: List[str] = []
     for p in doc.paragraphs:
         st_name = p.style.name if p.style else ""
         m = re.fullmatch(r"Heading (\d)", st_name or "")
         if m and p.text.strip():
-            entradas.append("    " * (int(m[1]) - 1) + p.text.strip())
+            niv = int(m[1])
+            if min_niv <= niv <= max_niv:
+                entradas.append("    " * (niv - 1) + p.text.strip())
     r = run._r
     fin = r[-1]
     for el in list(r):

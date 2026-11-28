@@ -140,12 +140,15 @@ document_generator/
 │   ├── motor_base.py            # Protocolo BaseDocumentEngine y registro de motores
 │   ├── temas.py                 # Presets oficiales (apa7, paper) y loader de temas JSON (themes/ y themes/local/)
 │   ├── omml.py                  # Motor matemático LaTeX -> Unicode -> OMML vectorial
+│   ├── openxml_utils.py         # Helpers OpenXML idempotentes (rFonts, docDefaults, campos, bordes)
 │   ├── bloques.py               # Componentes editoriales universales (Markdown, TOC, tablas, resumen)
+│   ├── bibliografia.py          # Gestor bibliográfico multi-estilo desacoplado (APA 7, IEEE, Vancouver)
 │   ├── formato_institucional.py # Motor configurable multi-propósito
-│   ├── apa_docx.py              # Motor APA 7 y gestor bibliográfico multi-estilo (APA 7, IEEE, Vancouver)
+│   ├── apa_docx.py              # Motor APA 7 y generación de portadas/referencias
 │   ├── markdown_docx.py         # Compilador declarativo Markdown + frontmatter YAML -> .docx
 │   ├── preview_tema.py          # Generador de vistas previas visuales para presets y temas JSON
-│   ├── visual.py                # Terminales 300 DPI, código WordML y tablas fijas
+│   ├── tablas_docx.py           # Tablas fijas APA/Grid y bloques de código WordML (sin Pillow)
+│   ├── visual.py                # Terminales 300 DPI y tarjetas académicas sobrias (Pillow/matplotlib)
 │   ├── rubrica.py / esqueleto.py / comprobar.py / ficha.py
 │   ├── verificador_citas.py     # Auditoría real de referencias (Crossref, OpenAlex, OpenLibrary, HTTP)
 │   └── plataforma.py            # Abstracción multiplataforma (Linux, macOS, Windows)
@@ -155,6 +158,7 @@ document_generator/
 ├── .agents/                     # Directrices y skills locales para agentes de IA
 ├── docs/                        # Documentación técnica modular (00- a 04-)
 ├── tests/                       # Suite de pruebas unitarias e integración
+├── CHANGELOG.md / SECURITY.md   # Registro de cambios y política de seguridad
 └── .githooks/                   # Hook pre-commit de prevención de fugas (.env / secretos)
 ```
 

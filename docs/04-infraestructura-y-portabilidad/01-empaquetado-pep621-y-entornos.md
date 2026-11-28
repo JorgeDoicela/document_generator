@@ -18,7 +18,8 @@ name = "document-generator"
 version = "1.0.0"
 description = "Framework documental multi-propósito guiado por rúbricas"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [
     { name = "Joseph Andrés Baño Naranjo" },
@@ -38,18 +39,28 @@ dependencies = [
 Repository = "https://github.com/JorgeDoicela/document_generator"
 Upstream = "https://github.com/JosephBano/rubric-driven"
 
-[project.optional-dependencies]
-dev = [
-    "ruff>=0.8.0",
-    "mypy>=1.10.0",
-]
-
 [project.scripts]
 tareas = "plantillas.tareas:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["plantillas*"]
+
+[tool.setuptools.package-data]
+plantillas = ["py.typed", "materia/*.md", "tarea/*.md", "tarea/*.py"]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8.0",
+    "mypy>=1.10.0",
+    "coverage>=7.0.0",
+]
+visual = [
+    "pymupdf>=1.24.0",
+]
+yaml = [
+    "PyYAML>=6.0",
+]
 
 [tool.ruff]
 line-length = 100
@@ -157,7 +168,7 @@ Para mantener el código en estándares de producción continuos y preservar un 
 ```makefile
 lint:         # Comprueba estilo y errores sintácticos con ruff
 typecheck:    # Verifica consistencia estática de tipos con mypy
-test:         # Ejecuta la suite de 22 pruebas unitarias
+test:         # Ejecuta la suite de pruebas unitarias e integración (tests/)
 auditar:      # Auditoría estática global de todas las materias
 check-all:    # Ejecuta lint, typecheck, test y auditar en secuencia
 clean:        # Elimina __pycache__, *.pyc, .mypy_cache, .ruff_cache y *.egg-info

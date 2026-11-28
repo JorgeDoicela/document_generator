@@ -78,21 +78,24 @@ El software está desacoplado en componentes con responsabilidades bien delimita
 | `cli/comandos_gestion.py` | Controladores de ciclo de vida del repositorio. | `cmd_verificar()`, `cmd_materia()`, `cmd_tarea()`, `cmd_marcar()` |
 | `cli/comandos_documentales.py` | Controladores del pipeline de generación, compilación Markdown y rúbricas. | `cmd_rubrica()`, `cmd_esqueleto()`, `cmd_generar()`, `cmd_compilar()`, `cmd_comprobar()`, `cmd_auditar()` |
 | `cli/comandos_temas.py` | Controladores de gestión de temas documentales, vistas previas y catálogo de estilos. | `cmd_temas()`, `cmd_estilos()` |
-| `cli/servicio_pdf.py` | Aislamiento de procesos LibreOffice headless y conversión. | `convertir_a_pdf()`, `localizar_soffice()` |
+| `cli/servicio_pdf.py` | Aislamiento de procesos LibreOffice headless (perfil temporal por ejecución) y conversión. | `convertir_pdf()`, `buscar_libreoffice()` |
 | `cli/tablas.py` | Visualización tabular y estado agregado de tareas. | `cmd_estado()` |
 | `motor_base.py` | Protocolo base abstracto y catálogo de motores documentales. | `BaseDocumentEngine`, `registrar_motor()`, `obtener_motor()`, `marcar_elemento()` |
-| `apa_docx.py` | Motor de maquetación bajo el estándar formal APA 7 (`MotorAPA7`) y citación multi-estilo. | `nuevo_documento()`, `Bibliografia` |
+| `apa_docx.py` | Motor de maquetación bajo el estándar formal APA 7 (`MotorAPA7`). | `nuevo_documento()`, `titulo()`, `parrafo()`, `referencias()` |
+| `bibliografia.py` | Gestor bibliográfico multi-estilo desacoplado (APA 7, IEEE y Vancouver). | `Bibliografia`, `ESTILOS_CITACION` |
 | `formato_institucional.py` | Motor configurable por temas JSON (`MotorInstitucional`). | `nuevo_documento_tematico()`, `titulo_seccion()`, `marcar_transversal()` |
 | `markdown_docx.py` | Compilador declarativo de Markdown + YAML frontmatter hacia WordML (`.docx`). | `compilar_markdown()`, `extraer_frontmatter()` |
 | `temas.py` / `extractor_tema.py` | Presets oficiales `apa7` y `paper`, carga JSON (`themes/` y `themes/local/`) y extracción automática desde `.docx`. | `cargar_tema()`, `listar_temas()`, `extraer_tema_desde_docx()` |
 | `preview_tema.py` | Generación de vistas previas de temas y catálogo visual comparativo de estilos. | `generar_preview_tema()`, `generar_catalogo_estilos()`, `obtener_catalogo_estilos()` |
-| `omml.py` / `bloques.py` | Ecuaciones matemáticas OMML vectoriales y componentes editoriales universales. | `formula_bloque()`, `parrafo_estructurado()`, `enunciado_formal()`, `tabla_academica()` |
+| `omml.py` / `bloques.py` / `openxml_utils.py` | Ecuaciones matemáticas OMML vectoriales, bloques editoriales universales y helpers OpenXML idempotentes. | `formula_bloque()`, `parrafo_estructurado()`, `enunciado_formal()`, `tabla_academica()`, `fijar_fuente_run()` |
+| `tablas_docx.py` / `visual.py` | Tablas fijas APA/Grid y bloques de código WordML (sin `Pillow`) + renderizado gráfico 300 DPI. | `tabla_estilizada()`, `bloque_codigo_word()`, `renderizar_terminal()`, `dibujar_tarjeta_academica()` |
 | `rubrica.py` | Extracción de rúbricas desde DOCX, normalización y cálculo de pesos. | `leer()`, `importar_docx()`, `escribir()` |
-| `esqueleto.py` | Generación de plantillas de código ponderadas según rúbrica. | `generar_esqueleto()` |
+| `esqueleto.py` | Generación de plantillas de código ponderadas según rúbrica. | `aplicar()`, `bloque()` |
 | `comprobar.py` | Motor de auditoría estática sobre WordML y agregación global. | `analizar()`, `comprobar()`, `auditar_todo()` |
 | `verificador_citas.py` | Verificación real en línea de DOIs (Crossref), URLs (HTTP) y metadatos (OpenAlex/OpenLibrary). | `verificar_docx()`, `verificar_referencias()`, `imprimir_informe()` |
-| `ficha.py` | Parseo bidireccional y actualización de `TAREA.md` y `MATERIA.md`. | `leer_tarea()`, `actualizar_tarea()` |
-| `config.py` | Lectura segura, tipado y validación de variables en `.env`. | `cargar()`, `cargar_o_salir()` |
+| `ficha.py` | Parseo bidireccional de `TAREA.md`/`MATERIA.md` y normalización de autoría. | `leer_tarea()`, `marcar_estado()`, `normalizar_autoria()` |
+| `config.py` | Resolución dinámica de workspace (`.env` / `DOCUMENT_GENERATOR_HOME`) y validación. | `cargar()`, `cargar_o_salir()`, `resolver_raiz()`, `archivo_env()` |
+| `plataforma.py` | Abstracción multiplataforma (UTF-8, LibreOffice, fuentes, rutas de usuario y procesos). | `buscar_libreoffice()`, `directorio_descargas()`, `terminar_arbol_procesos()` |
 | `fuentes_comunes.py` | Catálogo canónico de fuentes pre-validadas en APA 7. | `FUENTES_CARRERA`, `cargar_en_bibliografia()` |
 
 ---

@@ -643,8 +643,11 @@ def comprobar(carpeta: Path, docx: Path | None = None, hoy: datetime.date | None
 
     # Frescura de los archivos
     script = carpeta / "generar_documento.py"
+    doc_md = carpeta / "documento.md"
     if script.exists() and script.stat().st_mtime > docx.stat().st_mtime + 1:
         inf.avisos.append("generar_documento.py es más reciente que el .docx: regenéralo.")
+    if doc_md.exists() and doc_md.stat().st_mtime > docx.stat().st_mtime + 1:
+        inf.avisos.append("documento.md es más reciente que el .docx: recompílalo.")
     pdf = docx.with_suffix(".pdf")
     if pdf.exists() and pdf.stat().st_mtime + 1 < docx.stat().st_mtime:
         inf.avisos.append("El .pdf es más antiguo que el .docx: vuelve a convertirlo.")
@@ -743,7 +746,16 @@ def imprimir_auditoria_global(resultados: list[tuple[Path, Informe]]) -> bool:
         total_criterios += n_criterios
 
         cobertura_str = f"{cubiertos}/{n_criterios}" if n_criterios else "sin rúbrica"
-        num_citas = len(inf.analisis.citas) if inf.analisis else 0
+        if inf.analisis:
+            a = inf.analisis
+            if a.referencias and any(_REF_IEEE.match(r.strip()) for r in a.referencias):
+                num_citas = len(a.citas_ieee)
+            elif a.referencias and any(_REF_VANCOUVER.match(r.strip()) for r in a.referencias):
+                num_citas = len(a.citas_vancouver)
+            else:
+                num_citas = len(a.citas)
+        else:
+            num_citas = 0
         palabras = inf.analisis.palabras_cuerpo if inf.analisis else 0
         n_err = len(inf.errores)
         n_avi = len(inf.avisos)

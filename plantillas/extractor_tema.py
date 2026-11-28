@@ -195,13 +195,22 @@ def extraer_tema_desde_docx(
     detalles: List[str] = []
     imagenes_extraidas: List[Path] = []
 
-    # 1. Márgenes
+    # 1. Geometría de página y márgenes
     sec = doc.sections[0]
+    ancho_pagina = round(float(sec.page_width.inches), 2) if sec.page_width else 8.5
+    alto_pagina = round(float(sec.page_height.inches), 2) if sec.page_height else 11.0
+    if not (5.0 <= ancho_pagina <= 17.0):
+        ancho_pagina = 8.5
+    if not (5.0 <= alto_pagina <= 22.0):
+        alto_pagina = 11.0
     margen_sup = _margen_pulgadas(sec.top_margin, 0.85)
     margen_inf = _margen_pulgadas(sec.bottom_margin, 0.85)
     margen_izq = _margen_pulgadas(sec.left_margin, 1.0)
     margen_der = _margen_pulgadas(sec.right_margin, 1.0)
-    detalles.append(f"Márgenes: sup={margen_sup}\", inf={margen_inf}\", izq={margen_izq}\", der={margen_der}\"")
+    detalles.append(
+        f"Página: {ancho_pagina}\" × {alto_pagina}\" | "
+        f"Márgenes: sup={margen_sup}\", inf={margen_inf}\", izq={margen_izq}\", der={margen_der}\""
+    )
 
     # 2. Tipografía e interlineado (estilo Normal + muestreo de runs)
     fuente_normal = None
@@ -330,19 +339,31 @@ def extraer_tema_desde_docx(
             pie_texto = txt_ftr[:120]
             break
 
-    # 6. Imágenes de portada (en párrafos o tablas antes del primer salto de página o primeros 25 bloques)
+    # 6. Imágenes de portada y detección de estilo de portada (portada aparte vs artículo directo)
     logo_portada: Optional[str] = None
     banner_inferior: Optional[str] = None
     imgs_portada: List[Tuple[bytes, str]] = []
     bloques_portada = 0
+    tiene_salto_portada = False
+    heading_antes_salto = False
     for child in doc.element.body.iterchildren():
         if bloques_portada > 25:
             break
         if child.tag in (qn("w:p"), qn("w:tbl")):
             bloques_portada += 1
             imgs_portada.extend(_extraer_blips_de_elemento(child, doc.part))
-            if child.tag == qn("w:p") and _es_salto_pagina_xml(child):
-                break
+            if child.tag == qn("w:p"):
+                p_pr = child.find(qn("w:pPr"))
+                p_st = p_pr.find(qn("w:pStyle")) if p_pr is not None else None
+                st_val = (p_st.get(qn("w:val"), "") if p_st is not None else "").lower()
+                if st_val.startswith(("heading", "titulo", "título")) and not tiene_salto_portada:
+                    heading_antes_salto = True
+                if _es_salto_pagina_xml(child):
+                    tiene_salto_portada = True
+                    break
+
+    estilo_portada = "articulo" if (heading_antes_salto and not tiene_salto_portada) else "portada"
+    detalles.append(f"Estilo de portada inferido: {estilo_portada}")
 
     if len(imgs_portada) == 1:
         blob, ext = imgs_portada[0]
@@ -392,6 +413,9 @@ def extraer_tema_desde_docx(
         "margen_inf": margen_inf,
         "margen_izq": margen_izq,
         "margen_der": margen_der,
+        "ancho_pagina": ancho_pagina,
+        "alto_pagina": alto_pagina,
+        "estilo_portada": estilo_portada,
         "color_primario": color_primario,
         "color_texto": "#141414",
         "color_secundario": "#69737D",

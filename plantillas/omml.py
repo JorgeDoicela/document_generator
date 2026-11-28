@@ -137,6 +137,21 @@ def normalizar_latex_a_unicode(formula: str) -> str:
             r"\1",
             s,
         )
+        nuevo = re.sub(
+            r"\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}",
+            r"(\1)/(\2)",
+            nuevo,
+        )
+        nuevo = re.sub(
+            r"\\sqrt\s*\[([^\[\]]+)\]\s*\{([^{}]*)\}",
+            r"(\2)^(1/\1)",
+            nuevo,
+        )
+        nuevo = re.sub(
+            r"\\sqrt\s*\{([^{}]*)\}",
+            r"√(\1)",
+            nuevo,
+        )
         if nuevo == s:
             break
         s = nuevo
@@ -257,9 +272,20 @@ def formula_bloque(
         formula_raw = formula_o_etiqueta
         etiqueta_final = etiqueta
     else:
+        import warnings
+
+        warnings.warn(
+            "Llamar a formula_bloque() sin pasar `doc` explícitamente está obsoleto; "
+            "usa formula_bloque(doc, formula, etiqueta).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         frame = inspect.currentframe()
-        caller_frame = frame.f_back if frame else None
-        doc = (caller_frame.f_locals.get("doc") or caller_frame.f_globals.get("doc")) if caller_frame else None
+        try:
+            caller_frame = frame.f_back if frame else None
+            doc = (caller_frame.f_locals.get("doc") or caller_frame.f_globals.get("doc")) if caller_frame else None
+        finally:
+            del frame
         formula_raw = doc_o_formula
         etiqueta_final = str(formula_o_etiqueta) if formula_o_etiqueta else None
 
@@ -299,17 +325,11 @@ def formula_bloque(
         p2.paragraph_format.space_before = Pt(0)
         p2.paragraph_format.space_after = Pt(despues)
         r_et = p2.add_run(etiqueta_final)
-        r_et.font.name = f_etiqueta
-        rpr = r_et._element.get_or_add_rPr()
-        from docx.oxml import OxmlElement
-        from docx.oxml.ns import qn
-
-        for viejo in rpr.findall(qn("w:rFonts")):
-            rpr.remove(viejo)
-        fuentes = OxmlElement("w:rFonts")
-        for attr in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
-            fuentes.set(qn(attr), f_etiqueta)
-        rpr.insert(0, fuentes)
+        if __package__ in (None, ""):
+            import openxml_utils as _oxml
+        else:
+            from . import openxml_utils as _oxml
+        _oxml.fijar_fuente_run(r_et, f_etiqueta)
         r_et.font.size = Pt(8.5)
         r_et.font.color.rgb = GRIS_ETIQUETA
         r_et.italic = True

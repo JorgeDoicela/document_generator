@@ -151,25 +151,40 @@ def _normalizar_rgb(valor: Union[List[int], Tuple[int, int, int], str]) -> RGBTu
         raise ValueError(f"Color hex no válido: {valor!r}")
     if len(valor) != 3:
         raise ValueError(f"Color RGB debe tener 3 componentes: {valor!r}")
-    return (int(valor[0]), int(valor[1]), int(valor[2]))
+    componentes = (int(valor[0]), int(valor[1]), int(valor[2]))
+    if any(c < 0 or c > 255 for c in componentes):
+        raise ValueError(f"Componentes RGB fuera de rango (0-255): {valor!r}")
+    return componentes
 
 
 def _cargar_desde_json(ruta_json: Path) -> TemaDocumental:
     datos = json.loads(ruta_json.read_text(encoding="utf-8"))
-    base_nombre = str(datos.pop("hereda", "apa7")).lower()
+    if not isinstance(datos, dict):
+        raise ValueError(f"El archivo de tema {ruta_json} debe contener un objeto JSON.")
+    base_raw = str(datos.pop("hereda", "apa7")).strip().lower()
+    base_nombre = _ALIAS_PRESETS.get(base_raw, base_raw)
     base = PRESETS.get(base_nombre, PRESETS["apa7"])
     campos = asdict(base)
     campos["directorio_base"] = str(ruta_json.parent.resolve())
+    campos["nombre"] = ""
 
+    desconocidas: List[str] = []
     for k, v in datos.items():
         if k not in campos:
+            desconocidas.append(k)
             continue
         if k.startswith("color_"):
             campos[k] = _normalizar_rgb(v)
         else:
             campos[k] = v
 
-    if not campos.get("nombre"):
+    if desconocidas:
+        print(
+            f"[aviso] Tema {ruta_json.name}: claves desconocidas ignoradas: {', '.join(sorted(desconocidas))}",
+            file=sys.stderr,
+        )
+
+    if not str(campos.get("nombre") or "").strip():
         campos["nombre"] = ruta_json.parent.name
     return TemaDocumental(**campos)
 

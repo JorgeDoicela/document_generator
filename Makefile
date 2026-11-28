@@ -5,7 +5,7 @@ ifeq ($(OS),Windows_NT)
   RUFF := .venv/Scripts/ruff.exe
   MYPY := $(PYTHON) -m mypy
   TAREAS := $(PYTHON) plantillas/tareas.py
-  SETUP := bash setup.sh
+  SETUP := powershell -ExecutionPolicy Bypass -File setup.ps1
 else
   PYTHON := .venv/bin/python
   RUFF := .venv/bin/ruff

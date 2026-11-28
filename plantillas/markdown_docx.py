@@ -409,7 +409,13 @@ def compilar_markdown(
 
     meta, cuerpo = extraer_frontmatter(origen.read_text(encoding="utf-8"))
 
-    tema_final = str(tema or meta.get("tema") or meta.get("formato") or "apa7").strip()
+    tema_cfg = ""
+    if not tema and not meta.get("tema") and not meta.get("formato"):
+        try:
+            tema_cfg = str(config.cargar().get("TEMA_DEFECTO", "")).strip()
+        except config.ConfigError:
+            tema_cfg = ""
+    tema_final = str(tema or meta.get("tema") or meta.get("formato") or tema_cfg or "apa7").strip()
     estilo_final = str(
         estilo_citas
         or meta.get("estilo_citas")
@@ -616,9 +622,12 @@ def compilar_markdown(
             i += 1
             continue
 
-        # Comentarios HTML ignorados
-        if stripped.startswith("<!--") and stripped.endswith("-->"):
-            i += 1
+        # Comentarios HTML ignorados (una línea o multilínea)
+        if stripped.startswith("<!--"):
+            while i < total and "-->" not in lineas[i]:
+                i += 1
+            if i < total:
+                i += 1
             continue
 
         # Párrafo normal (agrupa líneas consecutivas no estructurales)

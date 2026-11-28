@@ -1,6 +1,6 @@
 # Componentes Visuales de Alta Fidelidad y Motor de Tablas Académicas
 
-El módulo `plantillas/visual.py` proporciona componentes gráficos y tipográficos de alta fidelidad para la presentación de evidencias técnicas, ejecución de algoritmos y tablas comparativas en documentos WordML (DOCX) y PDF vectoriales.
+Los módulos `plantillas/tablas_docx.py` (WordML puro, sin dependencia de `Pillow`) y `plantillas/visual.py` (renderizado gráfico 300 DPI + re-exportación compatible de `tablas_docx`) proporcionan componentes visuales y tipográficos de alta fidelidad para la presentación de evidencias técnicas, ejecución de algoritmos y tablas comparativas en documentos WordML (DOCX) y PDF vectoriales.
 
 ---
 
@@ -11,6 +11,7 @@ Para evidenciar la ejecución de scripts, programas en C, entornos interactivos 
 ### Características Principales
 * **Sanitización de Mojibake:** Erradica fallos históricos de codificación mixta (Latin-1/UTF-8) donde caracteres acentuados o especiales se corrompen en terminales de Linux (`AUTENTICACIÓN`, `contraseña`, `ÉXITO`).
 * **Supresión de Secuencias ANSI:** Limpia secuencias de escape de control de cursor (`\x1b[?25h`, códigos de color VT100, posicionamiento de cursor).
+* **Resaltado Configurable (`reglas_resaltado`):** Permite pasar un diccionario propio de tokens para éxito, alerta y palabras clave o utilizar el perfil genérico `REGLAS_RESALTADO_DEFECTO`.
 * **Renderizado Dual Instantáneo:**
   * **Modo Oscuro (`Temas.DARK`):** Paleta Tokyo Night / Dark Slate, óptima para lectura digital y estética de laboratorio de ciberseguridad.
   * **Modo Claro (`Temas.LIGHT`):** Paleta Slate Academic Paper, óptima para impresión física, manuales técnicos y dossiers sin consumo excesivo de tinta.

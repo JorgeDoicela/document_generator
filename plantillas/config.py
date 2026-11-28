@@ -18,8 +18,39 @@ if __package__ in (None, ""):
 else:
     from . import plataforma
 
-RAIZ = Path(__file__).resolve().parent.parent
-ARCHIVO_ENV = Path(os.environ.get("RUBRIC_DRIVEN_ENV") or RAIZ / ".env")
+def resolver_raiz() -> Path:
+    """Resuelve la raíz del workspace soportando instalación editable y wheel estándar.
+
+    Prioridad:
+    1. Variable de entorno `DOCUMENT_GENERATOR_HOME`.
+    2. Raíz del checkout editable (`parent.parent`) si contiene `.env`, `.env.example` o `materias/`.
+    3. Directorio de trabajo actual (`Path.cwd()`) si el paquete corre instalado en `site-packages/`.
+    """
+    home_env = os.environ.get("DOCUMENT_GENERATOR_HOME", "").strip()
+    if home_env:
+        return Path(home_env).expanduser().resolve()
+    base_pkg = Path(__file__).resolve().parent.parent
+    if any((base_pkg / marcador).exists() for marcador in (".env", ".env.example", "materias")):
+        return base_pkg
+    cwd = Path.cwd()
+    if any((cwd / marcador).exists() for marcador in (".env", ".env.example", "materias")):
+        return cwd
+    return base_pkg
+
+
+RAIZ = resolver_raiz()
+_ARCHIVO_ENV_INICIAL = Path(os.environ.get("RUBRIC_DRIVEN_ENV") or RAIZ / ".env")
+ARCHIVO_ENV = _ARCHIVO_ENV_INICIAL
+
+
+def archivo_env() -> Path:
+    """Devuelve la ruta activa del archivo `.env` respetando overrides en runtime y tests."""
+    if ARCHIVO_ENV != _ARCHIVO_ENV_INICIAL:
+        return ARCHIVO_ENV
+    override = os.environ.get("RUBRIC_DRIVEN_ENV", "").strip()
+    if override:
+        return Path(override)
+    return resolver_raiz() / ".env"
 
 OBLIGATORIAS = {
     "NOMBRE_ESTUDIANTE": "nombre completo que va en la portada",
@@ -42,9 +73,10 @@ def copiar_pdf_descargas_activo() -> bool:
     env_val = os.environ.get("COPIAR_PDF_DESCARGAS")
     if env_val is not None:
         return env_val.strip().lower() in ("1", "true", "si", "sí", "yes", "on")
-    if ARCHIVO_ENV.exists():
+    ruta_env = archivo_env()
+    if ruta_env.exists():
         try:
-            valores = _leer_env(ARCHIVO_ENV)
+            valores = _leer_env(ruta_env)
             val = valores.get("COPIAR_PDF_DESCARGAS", "")
             return val.strip().lower() in ("1", "true", "si", "sí", "yes", "on")
         except ConfigError:
@@ -74,12 +106,13 @@ def _leer_env(ruta: Path) -> dict:
 
 def cargar() -> dict:
     """Devuelve la configuración o lanza ConfigError explicando qué falta."""
-    if not ARCHIVO_ENV.exists():
+    ruta_env = archivo_env()
+    if not ruta_env.exists():
         raise ConfigError(
             "No existe el archivo .env en la raíz del repositorio.\n"
             f"  Créalo con:  {plataforma.comando_copiar_env()}   y rellena tus datos."
         )
-    valores = _leer_env(ARCHIVO_ENV)
+    valores = _leer_env(ruta_env)
     faltan = [f"  - {k}: {desc}" for k, desc in OBLIGATORIAS.items() if not valores.get(k)]
     if faltan:
         raise ConfigError("Faltan datos en .env:\n" + "\n".join(faltan))

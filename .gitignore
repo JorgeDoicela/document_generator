@@ -5,7 +5,8 @@
 !/.gitignore
 !/README.md
 !/CONTRIBUTING.md
-!/AGENTS.md
+!/CHANGELOG.md
+!/SECURITY.md
 !/.env.example
 !/requirements.txt
 !/LICENSE

@@ -17,7 +17,7 @@ Gracias por tu interés en contribuir a **document_generator**. Este repositorio
 ## Validaciones Obligatorias Antes de un Pull Request
 
 ```bash
-ruff check plantillas tests
+ruff check plantillas tests examples
 mypy plantillas
 python -m unittest -v
 ```

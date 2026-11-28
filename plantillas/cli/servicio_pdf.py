@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -60,89 +61,90 @@ def convertir_pdf(documentos: List[Path], raiz: Optional[Path] = None) -> int:
     LO_TMP.mkdir(parents=True, exist_ok=True)
     LO_PERFIL.mkdir(parents=True, exist_ok=True)
     entorno = plataforma.entorno_libreoffice(LO_TMP)
-    perfil_uri = LO_PERFIL.resolve().as_uri()
     fallos = 0
 
-    for docx in documentos:
-        docx = Path(docx).resolve()
-        comando = [
-            soffice,
-            f"-env:UserInstallation={perfil_uri}",
-            "--headless",
-            "--convert-to",
-            "pdf",
-            "--outdir",
-            str(docx.parent),
-            str(docx),
-        ]
-        # Proceso en su propio grupo/árbol: si se cuelga se termina solo ese árbol
-        proc = subprocess.Popen(
-            comando,
-            env=entorno,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            **plataforma.kwargs_proceso_aislado(_limitar_escritura),
-        )
-        try:
-            salida, error = proc.communicate(timeout=LO_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            plataforma.terminar_arbol_procesos(proc)
-            proc.communicate()
-            print(
-                f"Error: {docx.name} tardó más de {LO_TIMEOUT} s; el .docx probablemente está mal "
-                "formado (p. ej. dos tablas seguidas sin párrafo entre medias)."
+    with tempfile.TemporaryDirectory(dir=LO_TMP, prefix="lo-perfil-") as perfil_tmp:
+        perfil_uri = Path(perfil_tmp).resolve().as_uri()
+        for docx in documentos:
+            docx = Path(docx).resolve()
+            comando = [
+                soffice,
+                f"-env:UserInstallation={perfil_uri}",
+                "--headless",
+                "--convert-to",
+                "pdf",
+                "--outdir",
+                str(docx.parent),
+                str(docx),
+            ]
+            # Proceso en su propio grupo/árbol: si se cuelga se termina solo ese árbol
+            proc = subprocess.Popen(
+                comando,
+                env=entorno,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                **plataforma.kwargs_proceso_aislado(_limitar_escritura),
             )
-            fallos += 1
-            continue
+            try:
+                salida, error = proc.communicate(timeout=LO_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                plataforma.terminar_arbol_procesos(proc)
+                proc.communicate()
+                print(
+                    f"Error: {docx.name} tardó más de {LO_TIMEOUT} s; el .docx probablemente está mal "
+                    "formado (p. ej. dos tablas seguidas sin párrafo entre medias)."
+                )
+                fallos += 1
+                continue
 
-        pdf = docx.with_suffix(".pdf")
-        if proc.returncode == 0 and pdf.exists() and pdf.stat().st_mtime >= docx.stat().st_mtime:
-            print(f"PDF generado: {_ruta_relativa(pdf, raiz)}")
-            # Copia de conveniencia a la carpeta Descargas/Downloads solo para tareas reales (nunca en tests)
-            en_test = (
-                "unittest" in sys.modules
-                or bool(os.environ.get("PYTEST_CURRENT_TEST"))
-                or plataforma.es_ruta_temporal(docx)
-            )
-            es_materia_real = (
-                docx.is_relative_to((raiz / "materias").resolve())
-                if raiz is not None
-                else "materias" in docx.parts
-            )
-            if not en_test and es_materia_real and config.copiar_pdf_descargas_activo():
-                descargas = plataforma.directorio_descargas()
-                if descargas is not None and descargas.is_dir():
-                    try:
-                        destino_descargas = descargas / pdf.name
+            pdf = docx.with_suffix(".pdf")
+            if proc.returncode == 0 and pdf.exists() and pdf.stat().st_mtime >= docx.stat().st_mtime:
+                print(f"PDF generado: {_ruta_relativa(pdf, raiz)}")
+                # Copia de conveniencia a la carpeta Descargas/Downloads solo para tareas reales (nunca en tests)
+                en_test = (
+                    "unittest" in sys.modules
+                    or bool(os.environ.get("PYTEST_CURRENT_TEST"))
+                    or plataforma.es_ruta_temporal(docx)
+                )
+                es_materia_real = (
+                    docx.is_relative_to((raiz / "materias").resolve())
+                    if raiz is not None
+                    else "materias" in docx.parts
+                )
+                if not en_test and es_materia_real and config.copiar_pdf_descargas_activo():
+                    descargas = plataforma.directorio_descargas()
+                    if descargas is not None and descargas.is_dir():
+                        try:
+                            destino_descargas = descargas / pdf.name
 
-                        # Limpiar en Descargas archivos .docx o variantes con diferente mayúscula/minúscula
-                        for f_antigua in descargas.iterdir():
-                            if f_antigua.is_file():
-                                if (
-                                    f_antigua.name.lower() == pdf.name.lower()
-                                    and f_antigua.name != pdf.name
-                                ):
-                                    f_antigua.unlink(missing_ok=True)
-                                elif f_antigua.name.lower() == pdf.stem.lower() + ".docx":
-                                    f_antigua.unlink(missing_ok=True)
+                            # Limpiar en Descargas archivos .docx o variantes con diferente mayúscula/minúscula
+                            for f_antigua in descargas.iterdir():
+                                if f_antigua.is_file():
+                                    if (
+                                        f_antigua.name.lower() == pdf.name.lower()
+                                        and f_antigua.name != pdf.name
+                                    ):
+                                        f_antigua.unlink(missing_ok=True)
+                                    elif f_antigua.name.lower() == pdf.stem.lower() + ".docx":
+                                        f_antigua.unlink(missing_ok=True)
 
-                        shutil.copy2(pdf, destino_descargas)
+                            shutil.copy2(pdf, destino_descargas)
 
-                        home = Path.home().resolve()
-                        destino_res = destino_descargas.resolve()
-                        if destino_res.is_relative_to(home):
-                            rel_dest = destino_res.relative_to(home).as_posix()
-                            print(f"  [entrega] Listo para subir en: ~/{rel_dest}")
-                        else:
-                            print(f"  [entrega] Listo para subir en: {destino_res}")
-                    except OSError:
-                        pass
-        else:
-            print(f"Error al convertir {docx.name}:\n{(error or salida).strip()}")
-            fallos += 1
+                            home = Path.home().resolve()
+                            destino_res = destino_descargas.resolve()
+                            if destino_res.is_relative_to(home):
+                                rel_dest = destino_res.relative_to(home).as_posix()
+                                print(f"  [entrega] Listo para subir en: ~/{rel_dest}")
+                            else:
+                                print(f"  [entrega] Listo para subir en: {destino_res}")
+                        except OSError as exc:
+                            print(f"  [aviso] No se pudo copiar el PDF a Descargas: {exc}", file=sys.stderr)
+            else:
+                print(f"Error al convertir {docx.name}:\n{(error or salida).strip()}")
+                fallos += 1
 
     return fallos
 

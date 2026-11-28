@@ -43,9 +43,8 @@ import datetime
 import os
 import re
 import sys
-import unicodedata
 from pathlib import Path
-from typing import List, Optional, Union
+from typing import TYPE_CHECKING, List, Optional, Union
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
@@ -56,6 +55,12 @@ from docx.shared import Inches, Pt, RGBColor
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import config
+    import openxml_utils as _oxml
+    from bibliografia import (
+        ESTILOS_CITACION,  # noqa: F401
+        Bibliografia,
+    )
+    from bibliografia import clave_alfabetica as _clave_alfabetica
     from motor_base import (
         PREFIJO_MARCA,
         SUFIJO_TRANSVERSAL,
@@ -65,6 +70,12 @@ if __package__ in (None, ""):
     )
 else:
     from . import config
+    from . import openxml_utils as _oxml
+    from .bibliografia import (
+        ESTILOS_CITACION,  # noqa: F401
+        Bibliografia,
+    )
+    from .bibliografia import clave_alfabetica as _clave_alfabetica
     from .motor_base import (
         PREFIJO_MARCA,
         SUFIJO_TRANSVERSAL,
@@ -75,10 +86,11 @@ else:
 
 
 # Constantes públicas leídas dinámicamente mediante __getattr__
-NOMBRE_ESTUDIANTE: str = ""
-INSTITUCION: str = ""
-CARRERA: str = ""
-SUFIJO_ARCHIVOS: str = ""
+if TYPE_CHECKING:
+    NOMBRE_ESTUDIANTE: str
+    INSTITUCION: str
+    CARRERA: str
+    SUFIJO_ARCHIVOS: str
 
 __all__ = [
     "Bibliografia", "NEGRO", "WD_ALIGN_PARAGRAPH",
@@ -98,8 +110,6 @@ __all__ = [
 NEGRO = RGBColor(0, 0, 0)
 FUENTE = "Times New Roman"
 IDIOMA = "es-ES"
-PREFIJO_MARCA = "rubrica_"
-SUFIJO_TRANSVERSAL = "_todo"
 
 _MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
           "agosto", "septiembre", "octubre", "noviembre", "diciembre")
@@ -183,24 +193,12 @@ def nombre_entregable(base, extension=".docx", *, tarea=None, grupo=None, sufijo
 # Utilidades de bajo nivel
 # --------------------------------------------------------------------------
 def _fuente_fija(rpr, nombre=FUENTE):
-    """Fija la fuente en todos los alfabetos y quita las fuentes de tema
-    (los estilos de encabezado de Word traen Calibri Light por tema, que
-    tiene prioridad sobre el nombre de fuente)."""
-    for viejo in rpr.findall(qn("w:rFonts")):
-        rpr.remove(viejo)
-    fuentes = OxmlElement("w:rFonts")
-    for atributo in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
-        fuentes.set(qn(atributo), nombre)
-    rpr.insert(0, fuentes)
+    """Fija la fuente en todos los alfabetos y quita las fuentes de tema."""
+    _oxml.fijar_fuente_rpr(rpr, nombre)
 
 
 def _idioma(rpr, idioma=IDIOMA):
-    for viejo in rpr.findall(qn("w:lang")):
-        rpr.remove(viejo)
-    lang = OxmlElement("w:lang")
-    for atributo in ("w:val", "w:eastAsia", "w:bidi"):
-        lang.set(qn(atributo), idioma)
-    rpr.append(lang)
+    _oxml.configurar_idioma_rpr(rpr, idioma)
 
 
 def _tema_activo(doc):
@@ -213,28 +211,7 @@ def _tema_activo(doc):
 
 def _configurar_doc_defaults(doc, f_nombre: str, tam_cuerpo: float) -> None:
     """Fija w:docDefaults (rFonts, sz y lang) para evitar herencia residual de Calibri en Word/LibreOffice."""
-    styles_el = doc.styles.element
-    doc_defaults = styles_el.find(qn("w:docDefaults"))
-    if doc_defaults is None:
-        doc_defaults = OxmlElement("w:docDefaults")
-        styles_el.insert(0, doc_defaults)
-    rpr_def = doc_defaults.find(qn("w:rPrDefault"))
-    if rpr_def is None:
-        rpr_def = OxmlElement("w:rPrDefault")
-        doc_defaults.insert(0, rpr_def)
-    rpr = rpr_def.find(qn("w:rPr"))
-    if rpr is None:
-        rpr = OxmlElement("w:rPr")
-        rpr_def.append(rpr)
-    _fuente_fija(rpr, f_nombre)
-    half_pts = str(int(round(tam_cuerpo * 2)))
-    for tag in ("w:sz", "w:szCs"):
-        for viejo in rpr.findall(qn(tag)):
-            rpr.remove(viejo)
-        el = OxmlElement(tag)
-        el.set(qn("w:val"), half_pts)
-        rpr.append(el)
-    _idioma(rpr)
+    _oxml.configurar_doc_defaults(doc, f_nombre, tam_cuerpo, idioma=IDIOMA)
 
 
 def _estilos(doc, tema=None):
@@ -319,27 +296,7 @@ def _numero_de_pagina(section):
 
 
 def _campo(parrafo_, instruccion, texto_previo=""):
-    run = parrafo_.add_run()
-    inicio = OxmlElement("w:fldChar")
-    inicio.set(qn("w:fldCharType"), "begin")
-    inicio.set(qn("w:dirty"), "true")
-    instr = OxmlElement("w:instrText")
-    instr.set(qn("xml:space"), "preserve")
-    instr.text = f" {instruccion} "
-    separa = OxmlElement("w:fldChar")
-    separa.set(qn("w:fldCharType"), "separate")
-    fin = OxmlElement("w:fldChar")
-    fin.set(qn("w:fldCharType"), "end")
-    run._r.append(inicio)
-    run._r.append(instr)
-    run._r.append(separa)
-    if texto_previo:
-        t = OxmlElement("w:t")
-        t.text = texto_previo
-        run._r.append(t)
-    run._r.append(fin)
-    run.font.color.rgb = NEGRO
-    return run
+    return _oxml.agregar_campo_word(parrafo_, instruccion, texto_previo, color=NEGRO)
 
 
 def _marcar(parrafo_, nombre):
@@ -671,9 +628,9 @@ def tabla(doc, numero, descripcion, encabezados, filas, anchos=None, estilo=None
     que dos tablas seguidas no se fusionen (LibreOffice se cuelga con eso).
     """
     try:
-        from plantillas.visual import EstilosTabla, resolver_estilo_tabla, tabla_estilizada
+        from plantillas.tablas_docx import EstilosTabla, resolver_estilo_tabla, tabla_estilizada
     except ImportError:
-        from visual import (  # type: ignore[no-redef]
+        from tablas_docx import (  # type: ignore[no-redef]
             EstilosTabla,
             resolver_estilo_tabla,
             tabla_estilizada,
@@ -736,256 +693,8 @@ def convertir_a_grises(carpeta_capturas, patrones=("*.png", "*.jpg", "*.jpeg")):
 
 
 # --------------------------------------------------------------------------
-# Citas y referencias (APA 7, IEEE y Vancouver)
+# Citas y referencias (APA 7, IEEE y Vancouver — implementadas en bibliografia.py)
 # --------------------------------------------------------------------------
-ESTILOS_CITACION = ("apa7", "ieee", "vancouver")
-
-
-def _normalizar_estilo_citacion(estilo: str) -> str:
-    clave = (estilo or "apa7").strip().lower()
-    if clave in ("apa", "apa7", "apa 7"):
-        return "apa7"
-    if clave in ("ieee", "vancouver"):
-        return clave
-    raise ValueError(f"Estilo de citación no soportado: {estilo!r}. Válidos: {', '.join(ESTILOS_CITACION)}")
-
-
-def _apellido(autor: str) -> str:
-    """'Ramos, J. A.' → 'Ramos'; 'Oracle' → 'Oracle'."""
-    return autor.split(",")[0].strip()
-
-
-def _autor_ieee(autor: str) -> str:
-    """'Ramos, J. A.' → 'J. A. Ramos'; 'Oracle' → 'Oracle'."""
-    if "," not in autor:
-        return autor.strip()
-    apellido, iniciales = [p.strip() for p in autor.split(",", 1)]
-    return f"{iniciales} {apellido}".strip() if iniciales else apellido
-
-
-def _autor_vancouver(autor: str) -> str:
-    """'Ramos, J. A.' → 'Ramos JA'; 'Oracle' → 'Oracle'."""
-    if "," not in autor:
-        return autor.strip()
-    apellido, iniciales = [p.strip() for p in autor.split(",", 1)]
-    inics_limpias = "".join(ch for ch in iniciales if ch.isalpha()).upper()
-    return f"{apellido} {inics_limpias}".strip() if inics_limpias else apellido
-
-
-def _clave_alfabetica(texto: str) -> tuple[str, str]:
-    """Clave de ordenación alfabética APA 7 insensible a tildes y mayúsculas ('Álvarez' < 'Benítez' < 'Zapata')."""
-    limpio = str(texto).lstrip("*").strip()
-    sin_tildes = "".join(
-        ch for ch in unicodedata.normalize("NFKD", limpio) if not unicodedata.combining(ch)
-    ).lower()
-    return (sin_tildes, limpio.lower())
-
-
-def _unir(elementos, conector="y"):
-    if len(elementos) == 1:
-        return elementos[0]
-    return ", ".join(elementos[:-1]) + f" {conector} " + elementos[-1]
-
-
-class Bibliografia:
-    """Gestor bibliográfico multi-estilo (APA 7, IEEE numérico y Vancouver).
-
-        bib = Bibliografia()                    # APA 7 por defecto
-        bib_ieee = Bibliografia(estilo="ieee")  # IEEE numérico [1]
-        bib_van = Bibliografia(estilo="vancouver")  # Vancouver numérico (1)
-
-        bib.agregar("ramos2024", ["Ramos, J.", "Pérez, A."], 2024,
-                    "Bases de datos relacionales", "Alfaomega")
-        bib.agregar("oracle2024", ["Oracle"], 2024, "MySQL 8.4 reference manual",
-                    url="https://dev.mysql.com/doc/refman/8.4/en/")
-        bib.agregar("lee2023", ["Lee, K."], 2023, "Indexing strategies",
-                    "Journal of Databases", detalles="12(3), 45–60", tipo="articulo")
-
-        bib.cita("ramos2024")            → '(Ramos y Pérez, 2024)' | '[1]' | '(1)'
-        bib.cita("ramos2024", "p. 15")   → '(Ramos y Pérez, 2024, p. 15)' | '[1, p. 15]' | '(1, p. 15)'
-        bib.cita_narrativa("lee2023")    → 'Lee (2023)' | 'Lee [2]' | 'Lee (2)'
-        referencias(doc, bib)            → sección Referencias en página nueva
-
-    tipo="articulo" o "capitulo" pone en cursiva la fuente (revista, libro);
-    el resto pone en cursiva el título. Para casos especiales, `texto=` da la
-    entrada completa (con *cursivas* entre asteriscos).
-    """
-
-    def __init__(self, estilo: str = "apa7"):
-        self.estilo = _normalizar_estilo_citacion(estilo)
-        self._fuentes: dict[str, dict] = {}
-        self._citadas: set[str] = set()
-        self._orden_aparicion: list[str] = []
-
-    @property
-    def es_numerico(self) -> bool:
-        return self.estilo in ("ieee", "vancouver")
-
-    def numero(self, clave: str) -> int:
-        """Devuelve el índice numérico (1-based) asignado por orden de aparición."""
-        if clave not in self._orden_aparicion:
-            self._fuente(clave)
-        return self._orden_aparicion.index(clave) + 1
-
-    def agregar(self, clave, autores, anio, titulo="", fuente="", *, url="",
-                detalles="", tipo="libro", texto=""):
-        if clave in self._fuentes:
-            raise ValueError(f"La referencia '{clave}' ya existe")
-        if isinstance(autores, str):
-            autores = [autores]
-        if not autores:
-            raise ValueError(f"'{clave}': hace falta al menos un autor (persona u organización)")
-        self._fuentes[clave] = dict(autores=list(autores), anio=str(anio), titulo=titulo,
-                                    fuente=fuente, url=url, detalles=detalles, tipo=tipo,
-                                    texto=texto)
-        return clave
-
-    def _fuente(self, clave):
-        if clave not in self._fuentes:
-            disponibles = ", ".join(sorted(self._fuentes)) or "ninguna"
-            raise KeyError(f"No hay referencia '{clave}' (hay: {disponibles})")
-        if clave not in self._citadas:
-            self._citadas.add(clave)
-            self._orden_aparicion.append(clave)
-        return self._fuentes[clave]
-
-    def _autores_cita(self, f):
-        apellidos = [_apellido(a) for a in f["autores"]]
-        if len(apellidos) >= 3:
-            return f"{apellidos[0]} et al."
-        return " y ".join(apellidos)
-
-    def cita(self, *claves, pagina=""):
-        """Cita en el texto según el estilo activo:
-        - apa7: '(Ramos, 2024)' / '(Lee, 2023; Ramos, 2024)'
-        - ieee: '[1]' / '[1], [2]' / '[1, p. 15]'
-        - vancouver: '(1)' / '(1,2)' / '(1, p. 15)'
-        Una segunda posición textual se toma como página: cita('x', 'p. 15').
-        """
-        lista_claves = list(claves)
-        if len(lista_claves) == 2 and lista_claves[1] not in self._fuentes and not pagina:
-            pagina = str(lista_claves[1])
-            lista_claves = lista_claves[:1]
-
-        if self.estilo == "ieee":
-            nums = [self.numero(clave) for clave in lista_claves]
-            if len(nums) == 1 and pagina:
-                return f"[{nums[0]}, {pagina}]"
-            return ", ".join(f"[{n}]" for n in nums)
-
-        if self.estilo == "vancouver":
-            nums = [self.numero(clave) for clave in lista_claves]
-            cuerpo = ",".join(str(n) for n in nums)
-            return f"({cuerpo}, {pagina})" if pagina else f"({cuerpo})"
-
-        partes = []
-        for clave in lista_claves:
-            f = self._fuente(clave)
-            partes.append(f"{self._autores_cita(f)}, {f['anio']}")
-        partes.sort(key=_clave_alfabetica)
-        texto = "; ".join(partes)
-        return f"({texto}, {pagina})" if pagina else f"({texto})"
-
-    def cita_narrativa(self, clave, pagina=""):
-        """Cita narrativa:
-        - apa7: 'Ramos y Pérez (2024)'
-        - ieee: 'Ramos y Pérez [1]'
-        - vancouver: 'Ramos y Pérez (1)'
-        """
-        f = self._fuente(clave)
-        if self.estilo == "ieee":
-            n = self.numero(clave)
-            suf = f", {pagina}" if pagina else ""
-            return f"{self._autores_cita(f)} [{n}{suf}]"
-        if self.estilo == "vancouver":
-            n = self.numero(clave)
-            suf = f", {pagina}" if pagina else ""
-            return f"{self._autores_cita(f)} ({n}{suf})"
-        sufijo = f", {pagina}" if pagina else ""
-        return f"{self._autores_cita(f)} ({f['anio']}{sufijo})"
-
-    def entrada(self, clave) -> str:
-        f = self._fuentes[clave]
-        if f.get("texto"):
-            if self.estilo == "ieee" and not re.match(r"^\[\d+\]\s+", str(f["texto"]).strip()):
-                return f"[{self.numero(clave)}] {f['texto']}"
-            if self.estilo == "vancouver" and not re.match(r"^\d+\.\s+", str(f["texto"]).strip()):
-                return f"{self.numero(clave)}. {f['texto']}"
-            return str(f["texto"])
-
-        if self.estilo == "ieee":
-            n = self.numero(clave)
-            autores = _unir([_autor_ieee(a) for a in f["autores"]])
-            es_art = f["tipo"] in ("articulo", "capitulo")
-            partes = [f"[{n}] {autores},"]
-            if f["titulo"]:
-                partes.append(f"\"{f['titulo']},\"" if es_art else f"*{f['titulo']}*.")
-            fuente = f["fuente"]
-            if fuente and fuente not in f["autores"]:
-                fuente_fmt = f"*{fuente}*" if es_art else fuente
-                bloque_f = f"{fuente_fmt}, {f['detalles']}" if f["detalles"] else fuente_fmt
-                partes.append(f"{bloque_f}, {f['anio']}.")
-            elif f["detalles"]:
-                partes.append(f"{f['detalles']}, {f['anio']}.")
-            else:
-                partes.append(f"{f['anio']}.")
-            if f["url"]:
-                partes.append(f"Disponible en: {f['url']}")
-            return " ".join(partes)
-
-        if self.estilo == "vancouver":
-            n = self.numero(clave)
-            autores = ", ".join(_autor_vancouver(a) for a in f["autores"])
-            if not autores.endswith("."):
-                autores += "."
-            partes = [f"{n}. {autores}"]
-            if f["titulo"]:
-                partes.append(f"{f['titulo'].rstrip('.')}.")
-            fuente = f["fuente"]
-            if fuente and fuente not in f["autores"]:
-                fuente_txt = f"{fuente.rstrip('.')}."
-                anio_det = f"{f['anio']};{f['detalles'].rstrip('.')}." if f["detalles"] else f"{f['anio']}."
-                partes.append(f"{fuente_txt} {anio_det}")
-            elif f["detalles"]:
-                partes.append(f"{f['anio']};{f['detalles'].rstrip('.')}.")
-            else:
-                partes.append(f"{f['anio']}.")
-            if f["url"]:
-                partes.append(f"Disponible en: {f['url']}")
-            return " ".join(partes)
-
-        autores = _unir(f["autores"])
-        if not autores.endswith("."):
-            autores += "."
-        partes = [f"{autores} ({f['anio']})."]
-        cursiva_fuente = f["tipo"] in ("articulo", "capitulo")
-        if f["titulo"]:
-            tit_limpio = str(f["titulo"]).rstrip(".")
-            partes.append(f"{tit_limpio}." if cursiva_fuente else f"*{tit_limpio}*.")
-        fuente = f["fuente"]
-        detalles = str(f["detalles"]).rstrip(".")
-        if fuente and fuente not in f["autores"]:
-            fuente_fmt = f"*{fuente}*" if cursiva_fuente else fuente
-            partes.append(f"{fuente_fmt}, {detalles}." if detalles else f"{fuente_fmt.rstrip('.')}.")
-        elif detalles:
-            partes.append(f"{detalles}.")
-        if f["url"]:
-            partes.append(f["url"])
-        return " ".join(partes)
-
-    def no_citadas(self):
-        return sorted(set(self._fuentes) - self._citadas)
-
-    def ordenadas(self):
-        if self.es_numerico:
-            return list(self._orden_aparicion)
-
-        def orden(clave):
-            f = self._fuentes[clave]
-            return ([_clave_alfabetica(_apellido(a)) for a in f["autores"]], f["anio"])
-        return sorted(self._citadas, key=orden)
-
-
 def referencias(doc, bib=None, *, criterios=None, nueva_pagina=True, entradas=()):
     """Sección 'Referencias' (APA 7 alfabético o IEEE/Vancouver por orden de aparición).
     Incluye las fuentes de `bib` que se hayan citado; `entradas` añade referencias manuales."""
@@ -1123,34 +832,19 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
     institucion = institucion or cfg_actual["INSTITUCION"]
     carrera = carrera or cfg_actual["CARRERA"]
 
-    # Normalizar integrantes
-    lista_integrantes: list[str] = []
-    if isinstance(integrantes, str):
-        lista_integrantes = [i.strip() for i in re.split(r"[,;\n]+", integrantes) if i.strip()]
-    elif isinstance(integrantes, (list, tuple)):
-        lista_integrantes = [str(i).strip() for i in integrantes if str(i).strip()]
-
-    mod_str = (str(modalidad) if modalidad is not None else "").strip().lower()
-    if mod_str in ("individual", "solo", "unipersonal"):
-        es_grupal = False
-    elif mod_str in ("grupal", "grupo", "en equipo", "equipo"):
-        es_grupal = True
+    if __package__ in (None, ""):
+        import ficha as _ficha_mod
     else:
-        es_grupal = bool(grupo) or len(lista_integrantes) > 1
+        from . import ficha as _ficha_mod
 
-    if not lista_integrantes:
-        if es_grupal and cfg_actual.get("INTEGRANTES_DEFECTO"):
-            lista_integrantes = [i.strip() for i in cfg_actual["INTEGRANTES_DEFECTO"].split(",") if i.strip()]
-        elif nombre:
-            lista_integrantes = [nombre]
-        elif cfg_actual.get("NOMBRE_ESTUDIANTE"):
-            nom_env = cfg_actual["NOMBRE_ESTUDIANTE"]
-            if es_grupal and "," in nom_env:
-                lista_integrantes = [i.strip() for i in nom_env.split(",") if i.strip()]
-            else:
-                lista_integrantes = [nom_env]
-        else:
-            lista_integrantes = ["Estudiante"]
+    es_grupal, grupo, lista_integrantes = _ficha_mod.normalizar_autoria(
+        modalidad=modalidad,
+        grupo=grupo,
+        integrantes=integrantes,
+        cfg=cfg_actual,
+        nombre=nombre,
+        defecto_autor="Estudiante",
+    )
 
     autor_metadata = ", ".join(lista_integrantes) if lista_integrantes else (grupo or "Estudiante")
 

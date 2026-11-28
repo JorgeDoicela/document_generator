@@ -123,6 +123,24 @@ class TestOmmlYCalidadDocumental(unittest.TestCase):
             analisis = comprobar.analizar(docx_path)
             self.assertEqual(analisis.anomalias_formato, [])
 
+    def test_normalizar_frac_y_sqrt_sin_fuga_latex(self):
+        res = normalizar_latex_a_unicode(r"\frac{a + b}{c} = \sqrt{x^2 + 1} + \sqrt[3]{8}")
+        self.assertIn("(a + b)/(c)", res)
+        self.assertIn("√(x^2 + 1)", res)
+        self.assertIn("(8)^(1/3)", res)
+        self.assertNotIn("\\", res)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            docx_path = Path(tmp) / "frac_sqrt.docx"
+            doc = Document()
+            doc.add_paragraph("Portada")
+            doc.add_page_break()
+            formula_bloque(doc, r"\frac{\alpha + \beta}{2} \leq \sqrt{\alpha \cdot \beta}", "Ecuación 2")
+            doc.save(docx_path)
+
+            analisis = comprobar.analizar(docx_path)
+            self.assertEqual(analisis.anomalias_formato, [])
+
 
 if __name__ == "__main__":
     unittest.main()

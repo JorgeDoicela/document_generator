@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Comandos de gestión administrativa: verificar, materia, tarea y marcar."""
 import importlib.util
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -11,11 +12,9 @@ if _PLANTILLAS_DIR not in sys.path:
     sys.path.insert(0, _PLANTILLAS_DIR)
 
 if __package__ and "." in __package__:
-    from .. import comprobar as comp
     from .. import ficha, plataforma
     from ..config import ConfigError, cargar, cargar_o_salir
 else:
-    import comprobar as comp  # type: ignore[no-redef]
     import ficha  # type: ignore[no-redef]
     import plataforma  # type: ignore[no-redef]
     from config import ConfigError, cargar, cargar_o_salir  # type: ignore[no-redef]
@@ -101,11 +100,21 @@ def cmd_verificar(_args, raiz: Path, git_fn: Callable) -> None:
 def cmd_materia(args, materias_dir: Path, plantillas_dir: Path, rellenar_fn: Callable) -> None:
     """Crea la carpeta y ficha de una nueva materia."""
     cargar_o_salir()
-    if "/" in args.carpeta or "\\" in args.carpeta:
-        sys.exit("Indica solo el nombre de la carpeta (p. ej. sgbd2); se crea dentro de materias/.")
-    destino = materias_dir / args.carpeta
+    carpeta = str(args.carpeta).strip()
+    if (
+        not carpeta
+        or carpeta in (".", "..")
+        or "/" in carpeta
+        or "\\" in carpeta
+        or ".." in carpeta
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", carpeta)
+    ):
+        sys.exit(
+            "Nombre de carpeta de materia no válido (usa solo letras, números, guiones o guiones bajos, p. ej. sgbd2)."
+        )
+    destino = materias_dir / carpeta
     if destino.exists():
-        sys.exit(f"Ya existe: materias/{args.carpeta}/")
+        sys.exit(f"Ya existe: materias/{carpeta}/")
     destino.mkdir(parents=True)
     plantilla_materia = plantillas_dir / "materia" / "MATERIA.md"
     if not plantilla_materia.exists():
@@ -114,7 +123,7 @@ def cmd_materia(args, materias_dir: Path, plantillas_dir: Path, rellenar_fn: Cal
         rellenar_fn(plantilla_materia, materia_nombre=args.nombre),
         encoding="utf-8",
     )
-    print(f"Materia creada: materias/{args.carpeta}/")
+    print(f"Materia creada: materias/{carpeta}/")
     print("  Completa en su MATERIA.md el docente, la plataforma y las reglas de entrega.")
 
 
@@ -240,6 +249,10 @@ def cmd_marcar(args, carpeta_tarea_fn: Callable[[str], Path], ruta_relativa_fn: 
     carpeta = carpeta_tarea_fn(args.tarea)
     t = ficha.leer_tarea(carpeta)
     if args.estado in ("lista", "entregada") and not getattr(args, "forzar", False):
+        if __package__ and "." in __package__:
+            from .. import comprobar as comp
+        else:
+            import comprobar as comp  # type: ignore[no-redef]
         inf = comp.comprobar(carpeta)
         if not inf.ok:
             comp.imprimir(inf, carpeta)

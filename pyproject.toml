@@ -7,7 +7,8 @@ name = "document-generator"
 version = "1.0.0"
 description = "Framework documental multi-propósito guiado por rúbricas"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [
     { name = "Joseph Andrés Baño Naranjo" },
@@ -34,10 +35,20 @@ tareas = "plantillas.tareas:main"
 where = ["."]
 include = ["plantillas*"]
 
+[tool.setuptools.package-data]
+plantillas = ["py.typed", "materia/*.md", "tarea/*.md", "tarea/*.py"]
+
 [project.optional-dependencies]
 dev = [
     "ruff>=0.8.0",
     "mypy>=1.10.0",
+    "coverage>=7.0.0",
+]
+visual = [
+    "pymupdf>=1.24.0",
+]
+yaml = [
+    "PyYAML>=6.0",
 ]
 
 [tool.ruff]

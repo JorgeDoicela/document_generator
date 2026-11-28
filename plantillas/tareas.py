@@ -39,17 +39,11 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import plataforma
-    from cli import comandos_documentales as doc_cmds
-    from cli import comandos_gestion as gestion_cmds
-    from cli import comandos_temas as temas_cmds
-    from cli import servicio_pdf, tablas
+    from cli import servicio_pdf
     from config import RAIZ
 else:
     from . import plataforma
-    from .cli import comandos_documentales as doc_cmds
-    from .cli import comandos_gestion as gestion_cmds
-    from .cli import comandos_temas as temas_cmds
-    from .cli import servicio_pdf, tablas
+    from .cli import servicio_pdf
     from .config import RAIZ
 
 PLANTILLAS = RAIZ / "plantillas"
@@ -117,51 +111,62 @@ def python_del_repo() -> str:
     return str(venv) if venv.exists() else sys.executable
 
 
-# Delegaciones modulares del CLI
+def _cargar_cli(nombre: str):
+    """Carga perezosa de submódulos CLI para evitar dependencias pesadas en comandos ligeros."""
+    import importlib
+
+    if __package__ in (None, ""):
+        return importlib.import_module(f"cli.{nombre}")
+    return importlib.import_module(f".cli.{nombre}", package=__package__)
+
+
+# Delegaciones modulares del CLI (con carga perezosa por subcomando)
 def cmd_verificar(args) -> None:
-    gestion_cmds.cmd_verificar(args, RAIZ, git)
+    _cargar_cli("comandos_gestion").cmd_verificar(args, RAIZ, git)
 
 
 def cmd_materia(args) -> None:
-    gestion_cmds.cmd_materia(args, MATERIAS, PLANTILLAS, rellenar)
+    _cargar_cli("comandos_gestion").cmd_materia(args, MATERIAS, PLANTILLAS, rellenar)
 
 
 def cmd_tarea(args) -> None:
-    gestion_cmds.cmd_tarea(
+    _cargar_cli("comandos_gestion").cmd_tarea(
         args, MATERIAS, PLANTILLAS, TIPOS, slug_titulo, tipo_por_codigo, rellenar, ruta_relativa
     )
 
 
 def cmd_marcar(args) -> None:
-    gestion_cmds.cmd_marcar(args, carpeta_tarea, ruta_relativa)
+    _cargar_cli("comandos_gestion").cmd_marcar(args, carpeta_tarea, ruta_relativa)
 
 
 def cmd_rubrica(args) -> None:
-    doc_cmds.cmd_rubrica(args, carpeta_tarea)
+    _cargar_cli("comandos_documentales").cmd_rubrica(args, carpeta_tarea)
 
 
 def cmd_esqueleto(args) -> None:
-    doc_cmds.cmd_esqueleto(args, carpeta_tarea, ruta_relativa)
+    _cargar_cli("comandos_documentales").cmd_esqueleto(args, carpeta_tarea, ruta_relativa)
 
 
 def cmd_generar(args) -> None:
-    doc_cmds.cmd_generar(args, carpeta_tarea, python_del_repo, ruta_relativa, servicio_pdf.convertir_pdf, RAIZ)
+    _cargar_cli("comandos_documentales").cmd_generar(
+        args, carpeta_tarea, python_del_repo, ruta_relativa, servicio_pdf.convertir_pdf, RAIZ
+    )
 
 
 def cmd_compilar(args) -> None:
-    doc_cmds.cmd_compilar(args, ruta_relativa, servicio_pdf.convertir_pdf, RAIZ)
+    _cargar_cli("comandos_documentales").cmd_compilar(args, ruta_relativa, servicio_pdf.convertir_pdf, RAIZ)
 
 
 def cmd_comprobar(args) -> None:
-    doc_cmds.cmd_comprobar(args, carpeta_tarea, MATERIAS, ruta_relativa)
+    _cargar_cli("comandos_documentales").cmd_comprobar(args, carpeta_tarea, MATERIAS, ruta_relativa)
 
 
 def cmd_verificar_citas(args) -> None:
-    doc_cmds.cmd_verificar_citas(args, carpeta_tarea, ruta_relativa)
+    _cargar_cli("comandos_documentales").cmd_verificar_citas(args, carpeta_tarea, ruta_relativa)
 
 
 def cmd_auditar(args) -> None:
-    doc_cmds.cmd_auditar(args, MATERIAS)
+    _cargar_cli("comandos_documentales").cmd_auditar(args, MATERIAS)
 
 
 def cmd_pdf(args) -> None:
@@ -169,17 +174,17 @@ def cmd_pdf(args) -> None:
 
 
 def cmd_estado(args) -> None:
-    tablas.cmd_estado(args, MATERIAS)
+    _cargar_cli("tablas").cmd_estado(args, MATERIAS)
 
 
 def cmd_temas(args) -> None:
     """Lista los temas documentales, crea un molde, extrae desde .docx o genera vista previa."""
-    temas_cmds.cmd_temas(args, RAIZ, ruta_relativa)
+    _cargar_cli("comandos_temas").cmd_temas(args, RAIZ, ruta_relativa)
 
 
 def cmd_estilos(args) -> None:
     """Muestra todos los estilos elegibles por elemento o genera un muestrario visual (.docx/.pdf)."""
-    temas_cmds.cmd_estilos(args, RAIZ, ruta_relativa)
+    _cargar_cli("comandos_temas").cmd_estilos(args, RAIZ, ruta_relativa)
 
 
 def convertir_pdf(documentos: list) -> int:

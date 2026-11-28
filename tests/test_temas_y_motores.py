@@ -788,6 +788,153 @@ class TestRegresionesTipograficasYTemas(unittest.TestCase):
             ]
             self.assertEqual(avisos_relevantes, [], f"Avisos inesperados: {avisos_relevantes}")
 
+    def test_tema_json_sin_nombre_usa_carpeta_y_hereda_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            carpeta = Path(tmp) / "mi-revista"
+            carpeta.mkdir()
+            ruta = carpeta / "theme.json"
+            ruta.write_text('{"hereda": "arxiv", "tamano_cuerpo": 10.5}\n', encoding="utf-8")
+
+            tema = temas.cargar_tema(ruta)
+            self.assertEqual(tema.nombre, "mi-revista")
+            self.assertEqual(tema.fuente, "Georgia")
+            self.assertEqual(tema.estilo_portada, "articulo")
+            self.assertEqual(tema.tamano_cuerpo, 10.5)
+
+            ruta_bad = carpeta / "bad.json"
+            ruta_bad.write_text('{"color_primario": [300, 0, 0]}\n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                temas.cargar_tema(ruta_bad)
+
+    def test_apa_docx_getattr_dinamico_lee_env(self):
+        from plantillas import apa_docx
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env_tmp = Path(tmp) / ".env"
+            env_tmp.write_text(
+                'NOMBRE_ESTUDIANTE="Ada Lovelace"\n'
+                'INSTITUCION="Instituto Demo"\n'
+                'CARRERA="Computacion"\n'
+                'SUFIJO_ARCHIVOS="Lovelace_Ada"\n',
+                encoding="utf-8",
+            )
+            with mock.patch.object(config, "ARCHIVO_ENV", env_tmp), mock.patch.object(
+                apa_docx, "_config", None
+            ):
+                self.assertEqual(apa_docx.NOMBRE_ESTUDIANTE, "Ada Lovelace")
+                self.assertEqual(apa_docx.SUFIJO_ARCHIVOS, "Lovelace_Ada")
+
+    def test_cmd_materia_rechaza_path_traversal(self):
+        import types
+
+        from plantillas import tareas
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env_tmp = Path(tmp) / ".env"
+            env_tmp.write_text(
+                'NOMBRE_ESTUDIANTE="Ana Perez"\n'
+                'INSTITUCION="Universidad"\n'
+                'CARRERA="Software"\n'
+                'SUFIJO_ARCHIVOS="Perez_Ana"\n',
+                encoding="utf-8",
+            )
+            materias_tmp = Path(tmp) / "materias"
+            materias_tmp.mkdir()
+            for malo in ("..", ".", "../etc", "a/b", "con espacios"):
+                args = types.SimpleNamespace(carpeta=malo, nombre="Materia")
+                with mock.patch.object(config, "ARCHIVO_ENV", env_tmp), mock.patch.object(
+                    tareas, "MATERIAS", materias_tmp
+                ):
+                    with self.assertRaises(SystemExit):
+                        tareas.cmd_materia(args)
+
+    def test_openxml_utils_idempotente_y_bibliografia_desacoplada(self):
+        from docx import Document
+        from docx.oxml.ns import qn
+
+        import plantillas
+        from plantillas import apa_docx, bibliografia, openxml_utils
+
+        self.assertTrue(bool(plantillas.__version__))
+        self.assertIs(apa_docx.Bibliografia, bibliografia.Bibliografia)
+        self.assertIs(inst.Bibliografia, bibliografia.Bibliografia)
+
+        doc = Document()
+        t = doc.add_table(rows=1, cols=1)
+        celda = t.rows[0].cells[0]
+        openxml_utils.set_borde_celda(celda, color="111111")
+        openxml_utils.set_borde_celda(celda, color="222222")
+        openxml_utils.sombrear_celda(celda, "EEEEEE")
+        openxml_utils.sombrear_celda(celda, "DDDDDD")
+        tc_pr = celda._tc.get_or_add_tcPr()
+        self.assertEqual(len(tc_pr.findall(qn("w:tcBorders"))), 1)
+        self.assertEqual(len(tc_pr.findall(qn("w:shd"))), 1)
+
+    def test_extractor_tema_conserva_pagina_a4_y_estilo_articulo(self):
+        from docx import Document
+        from docx.shared import Inches
+
+        from plantillas import extractor_tema
+
+        with tempfile.TemporaryDirectory() as tmp:
+            origen = Path(tmp) / "preprint_a4.docx"
+            doc = Document()
+            sec = doc.sections[0]
+            sec.page_width = Inches(8.27)
+            sec.page_height = Inches(11.69)
+            doc.add_heading("1. Introducción", level=1)
+            doc.add_paragraph("Texto académico en formato artículo A4.")
+            doc.save(origen)
+
+            res = extractor_tema.extraer_tema_desde_docx(origen, destino=Path(tmp) / "tema_a4")
+            self.assertAlmostEqual(res.tema.ancho_pagina, 8.27, places=2)
+            self.assertAlmostEqual(res.tema.alto_pagina, 11.69, places=2)
+            self.assertEqual(res.tema.estilo_portada, "articulo")
+
+    def test_tablas_docx_desacoplado_y_autoria_unificada(self):
+        from docx import Document
+
+        from plantillas import ficha, tablas_docx, visual
+
+        self.assertIs(visual.tabla_estilizada, tablas_docx.tabla_estilizada)
+        self.assertIs(visual.bloque_codigo_word, tablas_docx.bloque_codigo_word)
+
+        doc = Document()
+        t = tablas_docx.tabla_estilizada(doc, ["Col1", "Col2"], [["a", "b"]], estilo="apa")
+        self.assertEqual(len(t.rows), 2)
+
+        es_grupal, grupo, integ = ficha.normalizar_autoria(
+            modalidad="grupal", grupo="Grupo 2", integrantes="Ana, Luis"
+        )
+        self.assertTrue(es_grupal)
+        self.assertEqual(grupo, "Grupo 2")
+        self.assertEqual(integ, ["Ana", "Luis"])
+
+        es_grupal2, grupo2, integ2 = ficha.normalizar_autoria(
+            modalidad="individual", grupo="N/A", cfg={"NOMBRE_ESTUDIANTE": "Ana Perez"}
+        )
+        self.assertFalse(es_grupal2)
+        self.assertIsNone(grupo2)
+        self.assertEqual(integ2, ["Ana Perez"])
+
+    def test_config_resolver_raiz_con_env_y_omml_deprecation(self):
+        import os
+        import warnings
+
+        from docx import Document
+
+        from plantillas import omml
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"DOCUMENT_GENERATOR_HOME": tmp}):
+                self.assertEqual(config.resolver_raiz(), Path(tmp).resolve())
+
+        doc = Document()  # noqa: F841 - usado por frame implícito en la prueba de deprecación
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            omml.formula_bloque("x + 1 = 2")
+            self.assertTrue(any(issubclass(item.category, DeprecationWarning) for item in w))
+
 
 if __name__ == "__main__":
     unittest.main()

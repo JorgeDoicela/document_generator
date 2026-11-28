@@ -278,6 +278,57 @@ def leer_tarea(carpeta: Path) -> Tarea:
     )
 
 
+def normalizar_autoria(
+    modalidad: str | None = None,
+    grupo: str | None = None,
+    integrantes: str | list[str] | tuple[str, ...] | None = None,
+    cfg: dict[str, str] | None = None,
+    *,
+    nombre: str | None = None,
+    defecto_autor: str = "Autor",
+) -> tuple[bool, str | None, list[str]]:
+    """Normaliza modalidad, grupo e integrantes en un único lugar para todos los motores.
+
+    Devuelve `(es_grupal, grupo_limpio, lista_integrantes)`.
+    """
+    cfg_actual = cfg or {}
+    grupo_limpio = grupo
+    if grupo_limpio and str(grupo_limpio).strip().lower() in (
+        "n/a", "na", "ninguno", "ninguna", "-", "no aplica", "none"
+    ):
+        grupo_limpio = None
+
+    lista: list[str] = []
+    if isinstance(integrantes, str):
+        lista = [i.strip() for i in re.split(r"[,;\n]+", integrantes) if i.strip()]
+    elif isinstance(integrantes, (list, tuple)):
+        lista = [str(i).strip() for i in integrantes if str(i).strip()]
+
+    mod_str = (str(modalidad) if modalidad is not None else "").strip().lower()
+    if mod_str in ("individual", "solo", "unipersonal"):
+        es_grupal = False
+    elif mod_str in ("grupal", "grupo", "en equipo", "equipo"):
+        es_grupal = True
+    else:
+        es_grupal = bool(grupo_limpio) or len(lista) > 1
+
+    if not lista:
+        if es_grupal and cfg_actual.get("INTEGRANTES_DEFECTO"):
+            lista = [i.strip() for i in cfg_actual["INTEGRANTES_DEFECTO"].split(",") if i.strip()]
+        elif nombre:
+            lista = [nombre]
+        elif cfg_actual.get("NOMBRE_ESTUDIANTE"):
+            nom_env = cfg_actual["NOMBRE_ESTUDIANTE"]
+            if es_grupal and "," in nom_env:
+                lista = [i.strip() for i in nom_env.split(",") if i.strip()]
+            else:
+                lista = [nom_env]
+        else:
+            lista = [defecto_autor]
+
+    return es_grupal, grupo_limpio, lista
+
+
 def marcar_estado(tarea: Tarea, estado: str) -> list[Path]:
     """Cambia 'Estado:' en TAREA.md y la fila de la tabla de la ficha de materia."""
     cambiados = []
