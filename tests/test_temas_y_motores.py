@@ -964,6 +964,27 @@ class TestRegresionesTipograficasYTemas(unittest.TestCase):
             self.assertFalse(p_kw.runs[0].bold)
             self.assertAlmostEqual(p_kw.paragraph_format.first_line_indent.inches, 0.5, places=2)
 
+    def test_preset_paper_estilo_google_enlaces_contacto_y_pie_centrado(self):
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+        doc = inst.nuevo_documento_tematico(
+            titulo="Dream-Style Preprint",
+            subtitulo="CS.AI",
+            tema="paper",
+            institucion="Laboratorio de IA",
+            integrantes=["Ana Pérez", "Luis Gómez"],
+            resumen="Resumen conciso en texto regular estilo preprint.",
+            palabras_clave=["IA", "Preprint"],
+            enlaces=["GitHub: github.com/ejemplo/repo", "Web: ejemplo.org"],
+            contacto="ana@ejemplo.org",
+        )
+        textos = [p.text for p in doc.paragraphs]
+        self.assertTrue(any("github.com/ejemplo/repo" in t for t in textos))
+        sec = doc.sections[0]
+        self.assertEqual(sec.footer.paragraphs[0].alignment, WD_ALIGN_PARAGRAPH.CENTER)
+        fp_textos = [p.text for p in sec.first_page_footer.paragraphs]
+        self.assertTrue(any("ana@ejemplo.org" in t for t in fp_textos))
+
 
 if __name__ == "__main__":
     unittest.main()

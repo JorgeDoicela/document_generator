@@ -398,6 +398,16 @@ def tabla_estilizada(
             color_rgb=color_txt_head,
         )
 
+    cols_centradas = {
+        c
+        for c in range(1, len(encabezados))
+        if filas
+        and all(
+            c < len(fl) and len(str(fl[c])) <= 12 and "\n" not in str(fl[c])
+            for fl in filas
+        )
+    }
+
     for idx_f, fila in enumerate(filas):
         f = t.add_row()
         no_partir = OxmlElement("w:cantSplit")
@@ -430,7 +440,7 @@ def tabla_estilizada(
             p.paragraph_format.space_after = Pt(3)
             p.paragraph_format.line_spacing = 1.05
 
-            if len(texto_celda) <= 12 and "\n" not in texto_celda and i > 0:
+            if i in cols_centradas:
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             else:
                 p.alignment = WD_ALIGN_PARAGRAPH.LEFT

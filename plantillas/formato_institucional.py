@@ -56,7 +56,10 @@ def _tema_de_doc(doc: Any, tema: Optional[TemaRef] = None) -> temas.TemaDocument
 
 def _set_numero_pagina(parrafo: Any, tema: temas.TemaDocumental) -> None:
     """Inserta campo nativo de Word PAGE con texto opcional de pie de página."""
-    parrafo.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    if tema.estilo_portada == "articulo" and not tema.pie_texto:
+        parrafo.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    else:
+        parrafo.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     if tema.pie_texto:
         r_txt = parrafo.add_run(f"{tema.pie_texto}   |   ")
         bloques.fijar_fuente_run(r_txt, tema.fuente)
@@ -81,6 +84,21 @@ def _borde_inferior_parrafo(parrafo: Any, color_hex: str = "D1D5DB", sz: str = "
     bottom.set(qn("w:space"), "4")
     bottom.set(qn("w:color"), color_hex.lstrip("#"))
     p_bdr.append(bottom)
+    p_pr.append(p_bdr)
+
+
+def _borde_superior_parrafo(parrafo: Any, color_hex: str = "D1D5DB", sz: str = "4") -> None:
+    """Agrega una línea horizontal discreta encima de un párrafo (pie de primera página estilo preprint)."""
+    p_pr = parrafo._p.get_or_add_pPr()
+    for viejo in p_pr.findall(qn("w:pBdr")):
+        p_pr.remove(viejo)
+    p_bdr = OxmlElement("w:pBdr")
+    top = OxmlElement("w:top")
+    top.set(qn("w:val"), "single")
+    top.set(qn("w:sz"), sz)
+    top.set(qn("w:space"), "4")
+    top.set(qn("w:color"), color_hex.lstrip("#"))
+    p_bdr.append(top)
     p_pr.append(p_bdr)
 
 
@@ -204,6 +222,8 @@ def aplicar_portada(
     tarea: Optional[Union[Path, str]] = None,
     resumen: Optional[str] = None,
     palabras_clave: Optional[Sequence[str]] = None,
+    enlaces: Optional[Union[str, Sequence[str]]] = None,
+    contacto: Optional[str] = None,
     espacio_superior: int = 90,
     espacio_inferior: int = 80,
 ) -> Any:
@@ -296,27 +316,35 @@ def aplicar_portada(
         r_af.font.size = Pt(8.5)
         r_af.font.color.rgb = t.rgb_secundario()
 
+        lista_enlaces: List[str] = []
+        if isinstance(enlaces, str) and enlaces.strip():
+            lista_enlaces = [x.strip() for x in enlaces.split("|") if x.strip()]
+        elif isinstance(enlaces, Sequence):
+            lista_enlaces = [str(x).strip() for x in enlaces if str(x).strip()]
+
+        ultimo_bloque_cabecera = p_af
         if resumen:
             p_abs = doc.add_paragraph()
             p_abs.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p_abs.paragraph_format.line_spacing = 1.3
+            p_abs.paragraph_format.line_spacing = 1.28
             p_abs.paragraph_format.space_before = Pt(0)
-            p_abs.paragraph_format.space_after = Pt(6 if palabras_clave else 12)
+            p_abs.paragraph_format.space_after = Pt(6 if (palabras_clave or lista_enlaces) else 12)
             p_abs.paragraph_format.widow_control = True
             bloques.agregar_texto_enriquecido(
                 p_abs,
                 str(resumen).strip(),
                 fuente=t.fuente,
                 tamano=10.0,
-                negrita=True,
+                negrita=False,
                 color=t.rgb_texto(),
             )
+            ultimo_bloque_cabecera = p_abs
             if palabras_clave:
                 p_kw = doc.add_paragraph()
                 p_kw.alignment = WD_ALIGN_PARAGRAPH.LEFT
                 p_kw.paragraph_format.line_spacing = 1.15
                 p_kw.paragraph_format.space_before = Pt(0)
-                p_kw.paragraph_format.space_after = Pt(12)
+                p_kw.paragraph_format.space_after = Pt(6 if lista_enlaces else 12)
                 r_kl = p_kw.add_run("Palabras clave: ")
                 r_kl.bold = True
                 r_kl.italic = True
@@ -327,23 +355,48 @@ def aplicar_portada(
                 bloques.fijar_fuente_run(r_kv, t.fuente)
                 r_kv.font.size = Pt(9.0)
                 r_kv.font.color.rgb = t.rgb_secundario()
-                _borde_inferior_parrafo(p_kw, "D1D5DB", sz="6")
-            else:
-                _borde_inferior_parrafo(p_abs, "D1D5DB", sz="6")
-        else:
-            _borde_inferior_parrafo(p_af, "D1D5DB", sz="6")
+                ultimo_bloque_cabecera = p_kw
 
-        # Pie discreto solo en página 1 (estilo preprint arXiv/DeepMind)
+        if lista_enlaces:
+            p_lnk = doc.add_paragraph()
+            p_lnk.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            p_lnk.paragraph_format.line_spacing = 1.15
+            p_lnk.paragraph_format.space_before = Pt(0)
+            p_lnk.paragraph_format.space_after = Pt(12)
+            r_lnk = p_lnk.add_run("  |  ".join(lista_enlaces))
+            bloques.fijar_fuente_run(r_lnk, "Courier New")
+            r_lnk.font.size = Pt(8.5)
+            r_lnk.font.color.rgb = t.rgb_secundario()
+            ultimo_bloque_cabecera = p_lnk
+
+        _borde_inferior_parrafo(ultimo_bloque_cabecera, "D1D5DB", sz="6")
+
+        # Pie discreto solo en página 1 con separador superior fino (estilo preprint Google/arXiv)
         sec0 = doc.sections[0]
         p_fp = sec0.first_page_footer.paragraphs[0]
         p_fp.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p_fp.paragraph_format.line_spacing = 1.15
+        p_fp.paragraph_format.space_before = Pt(4)
+        pie_lineas = []
+        if contacto and str(contacto).strip():
+            pie_lineas.append(f"Correspondencia: {str(contacto).strip()}")
         pie_p1 = " · ".join(x for x in (inst_final, per_final) if x)
         if pie_p1:
-            r_fp = p_fp.add_run(pie_p1)
-            r_fp.italic = True
-            bloques.fijar_fuente_run(r_fp, t.fuente)
-            r_fp.font.size = Pt(8.0)
-            r_fp.font.color.rgb = t.rgb_secundario()
+            pie_lineas.append(pie_p1)
+        if pie_lineas:
+            _borde_superior_parrafo(p_fp, "D1D5DB", sz="4")
+            for idx_pl, linea_fp in enumerate(pie_lineas):
+                if idx_pl > 0:
+                    p_fp = sec0.first_page_footer.add_paragraph()
+                    p_fp.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                    p_fp.paragraph_format.line_spacing = 1.15
+                    p_fp.paragraph_format.space_before = Pt(0)
+                    p_fp.paragraph_format.space_after = Pt(0)
+                r_fp = p_fp.add_run(linea_fp)
+                r_fp.italic = idx_pl == len(pie_lineas) - 1
+                bloques.fijar_fuente_run(r_fp, t.fuente)
+                r_fp.font.size = Pt(8.0)
+                r_fp.font.color.rgb = t.rgb_secundario()
 
         bloques.aplicar_metadatos(
             doc,
