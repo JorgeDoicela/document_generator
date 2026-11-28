@@ -10,7 +10,7 @@ El principio rector del sistema es determinista: los criterios de evaluación o 
 
 ## Capacidades Principales
 
-1. **Presets Oficiales (`apa7` y `paper`) y Sistema de Temas JSON (`plantillas/temas.py`, `formato_institucional.py`, `apa_docx.py`):**
+1. **Presets Oficiales (`apa7` y `paper`) y Sistema de Temas JSON (`plantillas/estilos/temas.py`, `plantillas/wordml/formato_institucional.py`, `plantillas/wordml/apa_docx.py`):**
    - **Preset oficial `apa7`:** norma APA 7.ª edición (papel US Letter, Times New Roman 12 pt, doble espacio, márgenes de 1", encabezados niveles 1–5, citas en bloque, apéndices, control de viudas/huérfanas, paginación superior derecha en Times New Roman 12 pt y tablas de 3 líneas).
    - **Preset oficial `paper` (alias `arxiv`, `preprint`):** artículo científico moderno a una columna (papel A4 `8.27" × 11.69"`, Georgia 11 pt, interlineado `1.24`, cabecera directa en página 1 con título 20 pt, autores, afiliación, resumen en negrita y divisor horizontal, encabezado corriente desde página 2 y tablas *booktabs* de 3 líneas).
    - **Temas institucionales/personalizados (`theme.json`):** configura colores, tipografía, geometría de página, modo de portada (`portada` o `articulo`), interlineado, márgenes, encabezados, logos y banners sin tocar Python, o extráelos automáticamente desde cualquier `.docx` con `./tareas temas --extraer`. Los temas privados se guardan en `themes/local/` (ignorados por Git).

@@ -25,6 +25,6 @@ python -m unittest -v
 ## Convenciones
 
 1. **Cero datos personales ni marcas propietarias:** nunca incluyas nombres reales, correos privados, logos con derechos de autor ni entregables personales en `materias/` o `tests/`.
-2. **Desacoplamiento de motores:** cualquier formato documental nuevo debe implementarse como preset en `plantillas/temas.py` o como clase compatible con `BaseDocumentEngine` en `plantillas/motor_base.py`.
-3. **Multiplataforma:** toda operación dependiente del SO (rutas, fuentes, subprocesos) debe encapsularse en `plantillas/plataforma.py`.
+2. **Desacoplamiento de motores:** cualquier formato documental nuevo debe implementarse como preset en `plantillas/estilos/temas.py`, como backend en `plantillas/backends/` o como clase compatible con `BaseDocumentEngine` en `plantillas/nucleo/motor_base.py`.
+3. **Multiplataforma:** toda operación dependiente del SO (rutas, fuentes, subprocesos) debe encapsularse en `plantillas/nucleo/plataforma.py`.
 4. **Cobertura de pruebas:** todo módulo o bloque editorial nuevo debe incluir pruebas unitarias en `tests/`.

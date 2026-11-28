@@ -5,7 +5,7 @@ Todos los cambios relevantes de **document_generator** se documentan en este arc
 ## [1.0.0] - 2026-11-28
 
 ### Añadido
-- Reorganización modular de `plantillas/` en subpaquetes por dominio (`nucleo/`, `wordml/`, `backends/`, `estilos/`, `auditoria/`, `graficos/`, `cli/`), manteniendo compatibilidad total vía fachada pública lazy PEP 562 en `plantillas/__init__.py`.
+- Reorganización modular de `plantillas/` y `tests/` en subpaquetes simétricos por dominio (`nucleo/`, `wordml/`, `backends/`, `estilos/`, `auditoria/`, `graficos/`, `cli/` e `integracion/`), manteniendo compatibilidad total vía fachada pública lazy PEP 562 en `plantillas/__init__.py`.
 - Presets oficiales integrados `apa7` y `paper` (alias `arxiv`, `preprint`) y soporte extensible de temas `theme.json` en `themes/` y `themes/local/`.
 - Extractor automático de temas desde `.docx` (`plantillas/extractor_tema.py`), incluyendo geometría de página (`ancho_pagina`, `alto_pagina`) y detección de `estilo_portada`.
 - Compilador declarativo multi-backend en dos fases (`plantillas/ir_documento.py` -> `markdown_docx.py`, `backend_latex.py`, `backend_typst.py`) seleccionable vía `--motor docx|latex|typst` (presets `paper`, `ieee` 2 columnas y `apa7`, con exportación `.tex`/`.typ` + `.bib` y extras `typst`/`scientific`).

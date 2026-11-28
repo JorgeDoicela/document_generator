@@ -65,7 +65,7 @@ Cuando el usuario pida "haz la tarea materias/<materia>/<carpeta>" (o similar):
    - si no hay rúbrica ni criterios, **preguntar** antes de generar.
    `tareas rubrica <tarea>` la muestra con el peso de cada criterio.
 4. Formato: lo que diga `TAREA.md` > README de la materia > README de la raíz.
-   - "por defecto" → APA 7 con `plantillas/apa_docx.py`.
+   - "por defecto" → APA 7 con `plantillas/wordml/apa_docx.py`.
    - Práctica/experimental sin formato indicado → **preguntar antes de generar**.
 5. Si falta algo que solo el usuario puede aportar (capturas de su equipo, datos
    personales, una decisión de enfoque), preguntar en vez de inventarlo.

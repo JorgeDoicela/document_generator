@@ -40,10 +40,10 @@ Para garantizar rigor académico y tipografía editorial formal en ecuaciones l�
    * Las ecuaciones deben integrarse mediante Office Math Markup Language (OMML) nativo (`<m:oMathPara><m:oMath>`), el cual LibreOffice convierte a vectores nítidos en PDF en tipografía estándar **Cambria Math**.
 
 2. **Uso de `formula_bloque` y Normalización LaTeX → Unicode OMML:**
-   * Todas las ecuaciones deben generarse mediante `formula_bloque(doc, formula, etiqueta)` de `plantillas/omml.py` (re-exportado en `formato_institucional.py` y `apa_docx.py`).
+   * Todas las ecuaciones deben generarse mediante `formula_bloque(doc, formula, etiqueta)` de `plantillas/wordml/omml.py` (re-exportado en `formato_institucional.py` y `apa_docx.py`).
    * Antes de construir `<m:oMath>`, `texto_a_omml()` y `dividir_formula_larga()` invocan `normalizar_latex_a_unicode()`, traduciendo comandos LaTeX (`\forall`, `\exists`, `\land`, `\lor`, `\implies`, `\in`, `\cup`, `\times`, `\frac`, `\sqrt`, `\sqcap`, `\sqsubseteq`, alfabeto griego como `\tau`, `\phi`, `\psi`, `\Sigma`, `\Omega`, `\text{}`, `\mathcal{}`, `\Big(`, etc.) a Unicode matemático limpio compatible con Cambria Math y LibreOffice, erradicando de raíz el renderizado de caracteres rotos (`¿`).
    * La función procesa automáticamente sintaxis con potencias (`2^n`, `M^e`, `R^-`), subíndices (`x_i`, `p_sub`) o XML directo de OMML.
-   * **Bloqueo Estático:** `plantillas/comprobar.py` audita tanto `w:t` como `m:t` y emite un `[error]` bloqueante ante cualquier comando LaTeX crudo no normalizado.
+   * **Bloqueo Estático:** `plantillas/auditoria/comprobar.py` audita tanto `w:t` como `m:t` y emite un `[error]` bloqueante ante cualquier comando LaTeX crudo no normalizado.
    * La presentación editorial es limpia: párrafo centrado directamente sobre el lienzo del documento, sin cajas con marcos ni sombreados de fondo.
 
 3. **Constructos Matemáticos Avanzados:**
@@ -98,14 +98,14 @@ Toda tabla generada para informes académicos debe poseer las propiedades están
    * Cabecera con fondo gris suave `#E8E8E8` en modo `grid` (o fondo limpio con 3 líneas horizontales en modo `apa`), texto en negrita centrado y bordes discretos.
    * Celdas interiores con texto compacto (`tamano_cabecera` y `tamano_cuerpo` configurables en `tabla_academica`/`tabla_estilizada`) e interlineado 1.05.
    * **Bloques de Código sin Cortes (`bloque_codigo_word`):** Los bloques 2×1 aplican `w:cantSplit` en ambas filas y `keep_with_next = True` en la cabecera para impedir que el título del archivo quede separado del código en un salto de página.
-   * **Prevención de Cortes de Palabra en LibreOffice (`plantillas/tablas_docx.py`):** `tabla_estilizada()` (desacoplada de `Pillow` en `tablas_docx.py` y re-exportada en `visual.py`) aplica `w:tblLayout w:type="fixed"`, `w:tblW`, `w:tblGrid/w:gridCol` y `w:tcW` explícitos en twips (`dxa`), con alineación vertical consistente por columna. Si no se pasan `anchos`, `_calcular_anchos_proporcionales()` calcula automáticamente el reparto según el token indivisible más largo y la longitud media por columna, evitando cortes de URIs o identificadores a mitad de palabra.
-   * **Helpers OpenXML Idempotentes (`plantillas/openxml_utils.py`):** toda manipulación directa de `w:rFonts`, `w:lang`, `w:docDefaults`, `w:fldChar`, `w:tcBorders` y `w:shd` debe delegarse en `openxml_utils.py` para eliminar nodos previos y evitar duplicación XML.
+   * **Prevención de Cortes de Palabra en LibreOffice (`plantillas/wordml/tablas_docx.py`):** `tabla_estilizada()` (desacoplada de `Pillow` en `tablas_docx.py` y re-exportada en `visual.py`) aplica `w:tblLayout w:type="fixed"`, `w:tblW`, `w:tblGrid/w:gridCol` y `w:tcW` explícitos en twips (`dxa`), con alineación vertical consistente por columna. Si no se pasan `anchos`, `_calcular_anchos_proporcionales()` calcula automáticamente el reparto según el token indivisible más largo y la longitud media por columna, evitando cortes de URIs o identificadores a mitad de palabra.
+   * **Helpers OpenXML Idempotentes (`plantillas/wordml/openxml_utils.py`):** toda manipulación directa de `w:rFonts`, `w:lang`, `w:docDefaults`, `w:fldChar`, `w:tcBorders` y `w:shd` debe delegarse en `openxml_utils.py` para eliminar nodos previos y evitar duplicación XML.
 
 ---
 
 ## 4. Inyección de Marcadores OpenXML para Auditoría de Rúbrica
 
-El sistema de verificación estática (`plantillas/comprobar.py`) audita la cobertura de la tarea buscando marcadores de marcador de posición (*bookmarks*) en el XML del documento:
+El sistema de verificación estática (`plantillas/auditoria/comprobar.py`) audita la cobertura de la tarea buscando marcadores de marcador de posición (*bookmarks*) en el XML del documento:
 
 1. **Marcador de Criterio Específico:**
    * En los títulos de sección, inyectar los elementos `w:bookmarkStart` y `w:bookmarkEnd` alrededor del texto con el nombre `rubrica_<ID>` (p. ej. `rubrica_C1`):
@@ -127,7 +127,7 @@ El sistema de verificación estática (`plantillas/comprobar.py`) audita la cobe
 
 1. **Cero Cajas Tipo Primaria y Cero Barras Verticales Izquierdas (`border-l-*` / `w:left`):**
    * Queda estrictamente prohibido utilizar tablas de celda única con marcos coloreados (azul, celeste, gris), fondos sombreados (`#F1F5F9`, `#F8F9FA`) o **barras/franjas verticales de acento pegadas al borde izquierdo** tanto en documentos Word (`w:tcBorders/w:left` o `w:pBdr/w:left` grueso asimétrico) como en tarjetas de diagramas generados con Pillow/Matplotlib. Este patrón visual refleja plantillas genéricas de IA y resulta inaceptable en entregables universitarios e ingeniería.
-   * **Auditoría Estática:** `plantillas/comprobar.py` detecta y reporta en `avisos_tipograficos` toda tabla 1×1 o párrafo con borde izquierdo grueso asimétrico (`w:sz >= 18`).
+   * **Auditoría Estática:** `plantillas/auditoria/comprobar.py` detecta y reporta en `avisos_tipograficos` toda tabla 1×1 o párrafo con borde izquierdo grueso asimétrico (`w:sz >= 18`).
    * **Estándar en Diagramas:** Toda tarjeta o nodo de diagrama debe usar `visual.dibujar_tarjeta_academica()` con contorno perimetral uniforme y fino (`2 px`), fondo limpio, jerarquía tipográfica y divisor horizontal discreto.
 2. **Presentación Editorial con `enunciado_formal`:**
    * Los enunciados docentes y consignas se presentan directamente sobre el lienzo del documento mediante `enunciado_formal(doc, texto, etiqueta, numero)`:
@@ -144,7 +144,7 @@ El sistema de verificación estática (`plantillas/comprobar.py`) audita la cobe
 2. **Solución Canónica con `bloques.parrafo_estructurado` / `inst.parrafo` / `apa_docx.parrafo`:**
    * Todo texto multilínea debe dividirse en párrafos independientes (`<w:p>` separados).
    * Los listados de viñetas (`•`, `-`) o numerados deben estructurarse con alineación izquierda (`LEFT`) y sangría francesa (*hanging indent* de 0.25 in), preservando una lectura técnica impecable.
-   * Para documentos extensos, aprovechar los bloques universales de `plantillas/bloques.py`: `resumen_ejecutivo()`, `insertar_indice_automatico()` (campo TOC nativo con `w:updateFields`) y `aplicar_metadatos()`.
+   * Para documentos extensos, aprovechar los bloques universales de `plantillas/wordml/bloques.py`: `resumen_ejecutivo()`, `insertar_indice_automatico()` (campo TOC nativo con `w:updateFields`) y `aplicar_metadatos()`.
 3. **Auditoría Estática:**
    * `comprobar.py` audita la presencia de `<w:br/>` en párrafos justificados bajo `avisos_tipograficos`.
 
@@ -165,10 +165,10 @@ El sistema de verificación estática (`plantillas/comprobar.py`) audita la cobe
    * Queda terminantemente prohibido que aparezcan asteriscos de Markdown (`**` o `*`) como texto literal visible en los documentos Word o archivos PDF generados.
    * **Causa Raíz:** `python-docx` no interpreta sintaxis Markdown por defecto; cadenas que contienen `**texto**` pasadas directamente a `add_run()` imprimen los asteriscos como caracteres literales, arruinando la calidad profesional del documento.
 2. **Procesamiento Nativo con Motor de Texto Enriquecido:**
-   * Todo texto con formato en negrita (`**negrita**`), cursiva (`*cursiva*`), combinada (`***negrita cursiva***`) o código en línea (`` `codigo` ``) debe procesarse mediante el parser integrado en `plantillas/bloques.py` (`agregar_texto_enriquecido`) y `plantillas/apa_docx.py` (`_agregar_texto_enriquecido`).
+   * Todo texto con formato en negrita (`**negrita**`), cursiva (`*cursiva*`), combinada (`***negrita cursiva***`) o código en línea (`` `codigo` ``) debe procesarse mediante el parser integrado en `plantillas/wordml/bloques.py` (`agregar_texto_enriquecido`) y `plantillas/wordml/apa_docx.py` (`_agregar_texto_enriquecido`).
    * Las funciones de alto nivel (`inst.parrafo`, `bloques.parrafo_estructurado`, `apa_docx.parrafo`, `vinieta`, `tabla`, `bloques.tabla_academica`, `bloques.enunciado_formal`) tokenizan la cadena y descomponen el texto en runs nativos de OpenXML (`r.bold = True`, `r.italic = True`, `Courier New` para inline code), eliminando de raíz los caracteres de escape.
 3. **Auditoría Estática:**
-   * `plantillas/comprobar.py` audita de forma estática la presencia de asteriscos literales (`**`) en todos los párrafos del documento bajo `avisos_tipograficos`, bloqueando entregas con fugas de marcado.
+   * `plantillas/auditoria/comprobar.py` audita de forma estática la presencia de asteriscos literales (`**`) en todos los párrafos del documento bajo `avisos_tipograficos`, bloqueando entregas con fugas de marcado.
 
 ---
 
@@ -185,7 +185,7 @@ Para garantizar calidad editorial nítida y profesional en diagramas conceptuale
      - **Sub-fila 2 (Valor Asignado):** Valor asignado (`Valor = <valor>`) con sangría izquierda de 0.02 unidades, aprovechando el ancho horizontal completo de la tarjeta (hasta un 90% del contenedor).
 3. **Control Defensivo de Ancho y Truncamiento Seguro:**
    * Toda cadena de valor debe pasar por control de longitud (`textwrap.shorten` o truncamiento con elipsis defensiva si excede los 85 caracteres en marcos individuales o 46 caracteres en columnas jerárquicas dobles).
-   * Utilizar siempre las funciones canónicas del motor gráfico: `renderizar_diagrama_marco_formal` y `renderizar_diagrama_marcos_jerarquicos` de `plantillas/visual.py`.
+   * Utilizar siempre las funciones canónicas del motor gráfico: `renderizar_diagrama_marco_formal` y `renderizar_diagrama_marcos_jerarquicos` de `plantillas/graficos/visual.py`.
 
 ---
 
@@ -198,7 +198,7 @@ Para garantizar calidad editorial nítida y profesional en diagramas conceptuale
 2. **Pies de Figura y Etiquetas Idempotentes:**
    * `caja_captura_evidencia()` evita automáticamente prefijos duplicados (`Figura: Figura N.`) y puntos finales repetidos (`..`).
    * `enunciado_formal()` elimina dos puntos redundantes en etiquetas numeradas (`Consigna Docente 1:`).
-   * `plantillas/comprobar.py` audita pies de figura duplicados o con doble punto en `avisos_tipograficos`.
+   * `plantillas/auditoria/comprobar.py` audita pies de figura duplicados o con doble punto en `avisos_tipograficos`.
 3. **Inspección Visual Obligatoria Post-PDF:**
    * Antes de marcar una tarea como `lista`, renderizar las páginas críticas del PDF (diagramas, tablas densas y ecuaciones OMML) a PNG con `pymupdf` e inspeccionarlas visualmente para certificar cero caracteres rotos, cero colisiones gráficas y cero cortes de palabra.
 

@@ -33,7 +33,7 @@ Queda estrictamente prohibido inventar o falsificar evidencia experimental:
 * **Lógica Proposicional:** Tablas de verdad exhaustivas ($2^n$ interpretaciones), análisis de satisfacibilidad, leyes de equivalencia y deducción formal.
 * **Lógica de Primer Orden (FOL):** Formalización de enunciados con cuantificadores ($\forall, \exists$), sustituciones válidas, algoritmos de unificación y resolución por refutación (forma clausal, Skolemización).
 * **Sistemas Basados en Reglas:** Bases de conocimiento estructuradas (hechos, reglas de inferencia, encadenamiento hacia adelante y hacia atrás).
-* **Marcos (Frames) y Grafos de Conocimiento:** Modelado ontológico formal mediante `renderizar_diagrama_marco_formal` y `renderizar_diagrama_marcos_jerarquicos` de `plantillas/visual.py`. Prohibición de desbordamiento horizontal de texto sobre bordes perimetrales; estructura de dos niveles por ranura con facetas y tipos tipados.
+* **Marcos (Frames) y Grafos de Conocimiento:** Modelado ontológico formal mediante `renderizar_diagrama_marco_formal` y `renderizar_diagrama_marcos_jerarquicos` de `plantillas/graficos/visual.py`. Prohibición de desbordamiento horizontal de texto sobre bordes perimetrales; estructura de dos niveles por ranura con facetas y tipos tipados.
 * **Ontologías y Web Semántica (RDF / RDFS / OWL 2 / SPARQL):** Separación estricta entre TBox (clases, propiedades de objeto y axiomas en Lógica Descriptiva/FOL) y ABox (instancias y tripletas $\langle s, p, o \rangle$). Implementación reproducible con `rdflib` serializando a W3C Turtle (`.ttl`) y RDF/XML (`.rdf`), validación automatizada de axiomas mediante consultas SPARQL y grafos dirigidos sin cruce de aristas sobre nodos.
 
 ### Dominio 2: Ciberseguridad Defensiva y Redes

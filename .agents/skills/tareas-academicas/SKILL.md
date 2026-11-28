@@ -36,7 +36,7 @@ Antes de redactar cualquier sección de una tarea:
 
 El manejo de referencias es un pilar innegociable de la integridad académica. Los modelos de IA tienden a fabricar DOIs, URLs, autores o páginas inexistentes cuando redactan de memoria; por ello, rige el siguiente **Protocolo Obligatorio Anti-Alucinación Bibliográfica**:
 
-1. **Prohibición Absoluta de Citas Fabricadas o de Memoria:** Nunca inventar DOIs, URLs, títulos, volúmenes, números de página ni años de publicación. Si una referencia no proviene del enunciado docente ni del banco pre-validado (`plantillas/fuentes_comunes.py`), **debe verificarse primero mediante búsqueda web real** antes de añadirla a `bib.agregar(...)` o `referencias:`.
+1. **Prohibición Absoluta de Citas Fabricadas o de Memoria:** Nunca inventar DOIs, URLs, títulos, volúmenes, números de página ni años de publicación. Si una referencia no proviene del enunciado docente ni del banco pre-validado (`plantillas/nucleo/fuentes_comunes.py`), **debe verificarse primero mediante búsqueda web real** antes de añadirla a `bib.agregar(...)` o `referencias:`.
 2. **Verificación Automatizada Obligatoria en Línea:** Antes de dar por terminada cualquier tarea con referencias, ejecutar `./tareas verificar-citas <tarea>` (o `./tareas comprobar <tarea> --verificar-citas` / `./tareas generar <tarea> --verificar-citas`). El verificador contrasta en tiempo real:
    * **DOIs en Crossref API:** bloquea como `[ERROR]` cualquier DOI inexistente (HTTP 404) o **DOI reciclado** que pertenezca a una obra distinta a la citada.
    * **URLs reales vía HTTP:** bloquea como `[ERROR]` enlaces rotos (404/410) o dominios inexistentes.
