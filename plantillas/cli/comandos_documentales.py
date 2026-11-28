@@ -120,16 +120,19 @@ def _ejecutar_backend_cientifico(
     ruta_relativa_fn: Callable[[Path], str],
     *,
     salida: Optional[str] = None,
+    carpeta_tarea: Optional[Path] = None,
 ) -> int:
-    """Ejecuta el backend LaTeX o Typst y devuelve código de salida (0 OK o solo exportación; 1 si falló compilación)."""
+    """Ejecuta el backend LaTeX o Typst, audita rúbrica/citas sobre el IR y devuelve código de salida."""
     sin_pdf = bool(getattr(args, "sin_pdf", False))
     tema = getattr(args, "tema", None)
     citas = getattr(args, "citas", None)
+    fallo_comp = False
 
     if motor == "latex":
         res_tex = backend_latex.compilar_ir_a_latex(
             doc_ir, salida=salida, tema=tema, estilo_citas=citas, compilar_pdf=not sin_pdf
         )
+        artefacto = res_tex.ruta_tex
         print(f"LaTeX generado: {ruta_relativa_fn(res_tex.ruta_tex)}")
         if res_tex.ruta_bib:
             print(f"BibTeX generado: {ruta_relativa_fn(res_tex.ruta_bib)}")
@@ -139,26 +142,48 @@ def _ejecutar_backend_cientifico(
             elif res_tex.error_compilacion:
                 if res_tex.compilador_usado is not None:
                     print(f"[error] {res_tex.error_compilacion}", file=sys.stderr)
-                    return 1
-                print(f"[aviso] {res_tex.error_compilacion}")
-                print("        Los archivos .tex/.bib quedan listos para Overleaf, arXiv o tectonic/xelatex.")
-        return 0
+                    fallo_comp = True
+                else:
+                    print(f"[aviso] {res_tex.error_compilacion}")
+                    print("        Los archivos .tex/.bib quedan listos para Overleaf, arXiv o tectonic/xelatex.")
+    else:
+        res_typ = backend_typst.compilar_ir_a_typst(
+            doc_ir, salida=salida, tema=tema, estilo_citas=citas, compilar_pdf=not sin_pdf
+        )
+        artefacto = res_typ.ruta_typ
+        print(f"Typst generado: {ruta_relativa_fn(res_typ.ruta_typ)}")
+        if res_typ.ruta_bib:
+            print(f"BibTeX generado: {ruta_relativa_fn(res_typ.ruta_bib)}")
+        if not sin_pdf:
+            if res_typ.ruta_pdf:
+                print(f"PDF generado ({res_typ.motor_usado}): {ruta_relativa_fn(res_typ.ruta_pdf)}")
+            elif res_typ.error_compilacion:
+                if res_typ.motor_usado is not None:
+                    print(f"[error] {res_typ.error_compilacion}", file=sys.stderr)
+                    fallo_comp = True
+                else:
+                    print(f"[aviso] {res_typ.error_compilacion}")
 
-    res_typ = backend_typst.compilar_ir_a_typst(
-        doc_ir, salida=salida, tema=tema, estilo_citas=citas, compilar_pdf=not sin_pdf
-    )
-    print(f"Typst generado: {ruta_relativa_fn(res_typ.ruta_typ)}")
-    if res_typ.ruta_bib:
-        print(f"BibTeX generado: {ruta_relativa_fn(res_typ.ruta_bib)}")
-    if not sin_pdf:
-        if res_typ.ruta_pdf:
-            print(f"PDF generado ({res_typ.motor_usado}): {ruta_relativa_fn(res_typ.ruta_pdf)}")
-        elif res_typ.error_compilacion:
-            if res_typ.motor_usado is not None:
-                print(f"[error] {res_typ.error_compilacion}", file=sys.stderr)
-                return 1
-            print(f"[aviso] {res_typ.error_compilacion}")
-    return 0
+    ok_auditoria = True
+    carpeta_eval = carpeta_tarea
+    if carpeta_eval is None and doc_ir.ruta_origen is not None and (doc_ir.ruta_origen.parent / "TAREA.md").is_file():
+        carpeta_eval = doc_ir.ruta_origen.parent
+    if carpeta_eval is not None and (carpeta_eval / "TAREA.md").is_file():
+        print()
+        inf = comp.comprobar_ir(carpeta_eval, doc_ir, artefacto=artefacto)
+        if inf.coberturas:
+            comp.actualizar_tarea(carpeta_eval, inf)
+        comp.imprimir(inf, carpeta_eval)
+        ok_auditoria = inf.ok
+
+    citas_ok = True
+    if getattr(args, "verificar_citas", False):
+        print()
+        inf_citas = verificador_citas.verificar_ir(doc_ir)
+        verificador_citas.imprimir_informe(inf_citas, origen=ruta_relativa_fn(artefacto))
+        citas_ok = inf_citas.ok()
+
+    return 0 if (not fallo_comp and ok_auditoria and citas_ok) else 1
 
 
 def cmd_generar(
@@ -173,7 +198,12 @@ def cmd_generar(
     carpeta = carpeta_tarea_fn(args.tarea)
     script = carpeta / "generar_documento.py"
     doc_md = carpeta / "documento.md"
-    usar_md = bool(getattr(args, "desde_md", False)) or (doc_md.exists() and not script.exists())
+    motor_arg = str(getattr(args, "motor", None) or "").strip().lower()
+    usar_md = (
+        bool(getattr(args, "desde_md", False))
+        or motor_arg in ("latex", "typst")
+        or (doc_md.exists() and not script.exists())
+    )
 
     if usar_md:
         if not doc_md.exists():
@@ -184,7 +214,7 @@ def cmd_generar(
             sys.exit(f"Error al parsear {ruta_relativa_fn(doc_md)}: {exc}")
         motor = str(getattr(args, "motor", None) or doc_ir.meta.get("motor") or "docx").strip().lower()
         if motor in ("latex", "typst"):
-            sys.exit(_ejecutar_backend_cientifico(doc_ir, motor, args, ruta_relativa_fn))
+            sys.exit(_ejecutar_backend_cientifico(doc_ir, motor, args, ruta_relativa_fn, carpeta_tarea=carpeta))
         try:
             markdown_docx.compilar_ir_a_docx(
                 doc_ir,
@@ -302,10 +332,19 @@ def cmd_comprobar(
     citas_ok = True
     if getattr(args, "verificar_citas", False) and inf.docx:
         print()
-        inf_citas = verificador_citas.verificar_docx(inf.docx)
-        origen_lbl = ruta_relativa_fn(inf.docx) if ruta_relativa_fn else str(inf.docx)
-        verificador_citas.imprimir_informe(inf_citas, origen=origen_lbl)
-        citas_ok = inf_citas.ok()
+        if inf.docx.suffix.lower() == ".docx":
+            inf_citas = verificador_citas.verificar_docx(inf.docx)
+            origen_lbl = ruta_relativa_fn(inf.docx) if ruta_relativa_fn else str(inf.docx)
+        elif (carpeta / "documento.md").is_file():
+            doc_md = carpeta / "documento.md"
+            inf_citas = verificador_citas.verificar_markdown(doc_md)
+            origen_lbl = ruta_relativa_fn(doc_md) if ruta_relativa_fn else str(doc_md)
+        else:
+            inf_citas = None
+            origen_lbl = ""
+        if inf_citas is not None:
+            verificador_citas.imprimir_informe(inf_citas, origen=origen_lbl)
+            citas_ok = inf_citas.ok()
     sys.exit(0 if inf.ok and citas_ok else 1)
 
 
@@ -314,15 +353,25 @@ def cmd_verificar_citas(
     carpeta_tarea_fn: Callable[[str], Path],
     ruta_relativa_fn: Callable[[Path], str],
 ) -> None:
-    """Verifica la existencia real de las referencias bibliográficas de un .docx o carpeta de tarea."""
+    """Verifica la existencia real de las referencias bibliográficas de un .docx, .md o carpeta de tarea."""
     ruta_raw = Path(args.objetivo)
+    if ruta_raw.is_file() and ruta_raw.suffix.lower() == ".md":
+        md_path = ruta_raw.resolve()
+        informe = verificador_citas.verificar_markdown(md_path)
+        verificador_citas.imprimir_informe(informe, origen=ruta_relativa_fn(md_path))
+        sys.exit(0 if informe.ok(estricto=getattr(args, "estricto", False)) else 1)
     if ruta_raw.is_file() and ruta_raw.suffix.lower() == ".docx":
         docx_path = ruta_raw.resolve()
     else:
         carpeta = carpeta_tarea_fn(args.objetivo)
         encontrado = comp.buscar_docx(carpeta)
         if not encontrado:
-            sys.exit(f"No hay ningún .docx en {ruta_relativa_fn(carpeta)}")
+            doc_md = carpeta / "documento.md"
+            if doc_md.is_file():
+                informe = verificador_citas.verificar_markdown(doc_md)
+                verificador_citas.imprimir_informe(informe, origen=ruta_relativa_fn(doc_md))
+                sys.exit(0 if informe.ok(estricto=getattr(args, "estricto", False)) else 1)
+            sys.exit(f"No hay ningún .docx ni documento.md en {ruta_relativa_fn(carpeta)}")
         docx_path = encontrado
 
     informe = verificador_citas.verificar_docx(docx_path)

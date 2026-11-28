@@ -116,14 +116,14 @@ El comando `--extraer` analiza el OpenXML del documento de referencia y genera `
 | `./tareas verificar` | Comprueba entorno (`.venv`, dependencias, `.env`, LibreOffice y Git). |
 | `./tareas temas [--crear NOMBRE] [--extraer DOCX] [--preview TEMA\|todos]` | Lista presets/temas, crea un molde `theme.json`, extrae formato desde un `.docx` o genera vista previa visual. |
 | `./tareas estilos [--catalogo] [--tema TEMA] [--sin-pdf]` | Lista todos los estilos elegibles (tablas, terminales, código, citas, temas y portadas) o genera su muestrario visual en PDF. |
-| `./tareas compilar <archivo.md> [--motor docx\|latex\|typst] [--tema TEMA] [--citas apa7\|ieee\|vancouver] [--sin-pdf]` | Compila un documento declarativo Markdown/YAML a `.docx`/`.pdf` (WordML), `.tex`/`.bib`/`.pdf` (LaTeX) o `.typ`/`.bib`/`.pdf` (Typst). |
+| `./tareas compilar <archivo.md> [--motor docx\|latex\|typst] [--tema TEMA] [--citas apa7\|ieee\|vancouver] [--verificar-citas] [--sin-pdf]` | Compila Markdown/YAML a `.docx`/`.pdf` (WordML), `.tex`/`.bib`/`.pdf` (LaTeX) o `.typ`/`.bib`/`.pdf` (Typst), con auditoría de rúbrica y verificación de citas en los tres motores. |
 | `./tareas materia <carpeta> "<Nombre>"` | Crea una nueva materia dentro de `materias/` (workspace local ignorado por Git). |
 | `./tareas tarea <materia> <código> "<Título>" [--grupal] [--formato TEMA]` | Inicializa una tarea con su estructura (`TAREA.md`, `enunciado/`, `capturas/`). |
 | `./tareas rubrica <tarea> [--importar docx]` | Visualiza o importa la rúbrica oficial en `TAREA.md`. |
 | `./tareas esqueleto <tarea> [--palabras N]` | Genera secciones ponderadas por criterio en `generar_documento.py`. |
-| `./tareas generar <tarea> [--desde-md] [--verificar-citas] [--sin-pdf]` | Compila `generar_documento.py` (o `documento.md`), ejecuta auditoría estática (y opcionalmente verificación real de citas) y exporta a `.pdf`. |
-| `./tareas comprobar <tarea> [--actualizar] [--verificar-citas]` | Audita el `.docx` contra la rúbrica, estándares OpenXML y (opcionalmente) existencia real de DOIs/URLs/obras. |
-| `./tareas verificar-citas <archivo.docx \| tarea> [--estricto]` | Verifica en línea contra Crossref, OpenAlex, OpenLibrary y HTTP que todas las referencias existan y coincidan con lo citado. |
+| `./tareas generar <tarea> [--desde-md] [--motor docx\|latex\|typst] [--verificar-citas] [--sin-pdf]` | Compila `generar_documento.py` o `documento.md` en el motor elegido, ejecuta auditoría de rúbrica (y opcionalmente verificación real de citas) y exporta a `.pdf`. |
+| `./tareas comprobar <tarea> [--actualizar] [--verificar-citas]` | Audita el entregable (`.docx`, `.tex` o `.typ`) contra la rúbrica, frescura de artefactos y (opcionalmente) existencia real de DOIs/URLs/obras. |
+| `./tareas verificar-citas <archivo.docx \| archivo.md \| tarea> [--estricto]` | Verifica en línea contra Crossref, OpenAlex, OpenLibrary y HTTP que todas las referencias existan y coincidan con lo citado. |
 | `./tareas auditar [<materia>]` | Auditoría estática global de todas las tareas locales. |
 | `./tareas pdf <archivo.docx \| carpeta>` | Convierte archivos `.docx` a `.pdf` mediante LibreOffice aislado. |
 | `./tareas estado [<materia>]` | Muestra tabla de avance y cobertura de rúbrica. |

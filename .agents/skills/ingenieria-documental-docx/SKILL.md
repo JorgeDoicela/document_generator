@@ -214,6 +214,7 @@ Para documentos redactados en Markdown + frontmatter YAML (`documento.md`), el f
    * **`latex` (`backend_latex.py`):** genera `.tex` + `_referencias.bib` preservando 100% del LaTeX matemático nativo (`\begin{align}`, matrices, integrales) con presets `paper` (1 columna estilo Google Research `XCharter`), `ieee` (2 columnas) y `apa7`, compilando opcionalmente con `tectonic` o `xelatex`/`pdflatex` + `bibtex`.
    * **`typst` (`backend_typst.py`):** genera `.typ` + `_referencias.bib` con presets `paper`, `ieee` (2 columnas) y `apa7` y compila a PDF en milisegundos mediante el extra opcional `pip install -e ".[typst]"`.
 3. **Desacoplamiento estricto:** `backend_latex.py` y `backend_typst.py` no dependen entre sí ni requieren `Pillow` ni `python-docx`.
+4. **Auditoría y ciclo de vida unificados en los 3 motores:** `comprobar.comprobar_ir()`, `comprobar.buscar_artefacto()` y `verificador_citas.verificar_ir()` / `verificar_markdown()` permiten que `generar`, `compilar`, `comprobar`, `auditar`, `marcar`, `estado` y `verificar-citas` operen de forma homogénea sobre entregables `.docx`, `.tex` y `.typ` (validando rúbrica, proporcionalidad, pendientes, frescura y autenticidad real de referencias).
 
 
 

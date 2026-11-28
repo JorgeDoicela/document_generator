@@ -374,6 +374,129 @@ def analizar(ruta_docx: Path) -> Analisis:
     return a
 
 
+_CITA_MD_CORCHETE = re.compile(r"\[([^\[\]]*@[A-Za-z0-9_:-]+[^\[\]]*)\]")
+_CITA_MD_CLAVE = re.compile(r"@([A-Za-z0-9_:-]+)")
+_CITA_MD_NARRATIVA = re.compile(r"(?<![\w\[@])@([A-Za-z0-9_:-]+)")
+
+
+def _extraer_claves_cita_md(texto: str) -> list[str]:
+    """Extrae todas las claves de cita Markdown (`[@clave]` y `@clave`) ignorando código inline."""
+    texto_sin_codigo = re.sub(r"`[^`]+`", "", texto)
+    claves: list[str] = []
+    pos_usadas: list[tuple[int, int]] = []
+    for m in _CITA_MD_CORCHETE.finditer(texto_sin_codigo):
+        pos_usadas.append((m.start(), m.end()))
+        for km in _CITA_MD_CLAVE.finditer(m.group(1)):
+            claves.append(km.group(1))
+    for m in _CITA_MD_NARRATIVA.finditer(texto_sin_codigo):
+        if any(ini <= m.start() < fin for ini, fin in pos_usadas):
+            continue
+        claves.append(m.group(1))
+    return claves
+
+
+def analizar_ir(doc_ir: object) -> Analisis:
+    """Analiza un `DocumentoIR` agnóstico del motor (docx, latex o typst).
+
+    Produce el mismo objeto `Analisis` que `analizar(docx)` para reutilizar
+    íntegramente `cruzar()`, `Informe` y `actualizar_tarea()`.
+    """
+    if __package__ in (None, ""):
+        import ir_documento as ir_mod  # type: ignore[import-not-found]
+    else:
+        from . import ir_documento as ir_mod
+
+    if not isinstance(doc_ir, ir_mod.DocumentoIR):
+        raise TypeError("Se esperaba una instancia de ir_documento.DocumentoIR.")
+
+    a = Analisis()
+    for t in doc_ir.transversales:
+        a.transversales.add(t.strip().upper())
+
+    refs_por_clave = {r.clave: r for r in doc_ir.referencias}
+    bib = doc_ir.construir_bibliografia("apa7")
+    claves_citadas: set[str] = set()
+    claves_huerfanas: set[str] = set()
+
+    abiertas: list[Seccion] = []
+
+    def _registrar_texto(texto: str) -> None:
+        if not texto:
+            return
+        n = palabras(texto)
+        for s in abiertas:
+            s.palabras += n
+        if not any(s.anexo for s in abiertas):
+            a.palabras_cuerpo += n
+        for m in _PENDIENTE.finditer(texto):
+            a.pendientes.append((abiertas[-1].titulo if abiertas else "inicio", m[0]))
+        for clave in _extraer_claves_cita_md(texto):
+            ref = refs_por_clave.get(clave)
+            if ref is None:
+                claves_huerfanas.add(clave)
+                continue
+            claves_citadas.add(clave)
+            primer_autor = ref.autores[0] if ref.autores else clave
+            apellido = primer_autor.split(",", 1)[0].strip()
+            a.citas.append((apellido, str(ref.anio), texto[:60]))
+
+    for bloque in doc_ir.bloques:
+        if isinstance(bloque, ir_mod.EncabezadoIR):
+            abiertas = [s for s in abiertas if s.nivel < bloque.nivel]
+            padre_anexo = any(s.anexo for s in abiertas)
+            marcas = [c.strip().upper() for c in bloque.criterios if c.strip()]
+            s = Seccion(
+                bloque.texto,
+                bloque.nivel,
+                marcas,
+                anexo=padre_anexo or bool(_ANEXO.match(bloque.texto)),
+            )
+            if bloque.nivel == 1 and rub.normalizar(bloque.texto) in TITULOS_REFERENCIAS:
+                s.referencias = True
+                a.hay_seccion_referencias = True
+            a.secciones.append(s)
+            abiertas.append(s)
+        elif isinstance(bloque, (ir_mod.ParrafoIR, ir_mod.CitaBloqueIR, ir_mod.ListaItemIR)):
+            _registrar_texto(bloque.texto)
+        elif isinstance(bloque, ir_mod.TablaIR):
+            for s in abiertas:
+                s.tablas += 1
+            for fila in bloque.filas:
+                for celda in fila:
+                    _registrar_texto(celda)
+        elif isinstance(bloque, ir_mod.FiguraIR):
+            for s in abiertas:
+                s.figuras += 1
+            _registrar_texto(bloque.pie)
+        elif isinstance(bloque, ir_mod.EcuacionIR):
+            _registrar_texto(bloque.leyenda)
+
+    for clave in sorted(claves_huerfanas):
+        a.anomalias_formato.append(
+            f"Cita con clave inexistente en las referencias del frontmatter: @{clave}."
+        )
+
+    if doc_ir.referencias:
+        a.hay_seccion_referencias = True
+        cr_raw = doc_ir.criterios_referencias
+        if isinstance(cr_raw, str):
+            marcas_ref = [c.strip().upper() for c in re.split(r"[\s,;]+", cr_raw) if c.strip()]
+        elif cr_raw:
+            marcas_ref = [str(c).strip().upper() for c in cr_raw if str(c).strip()]
+        else:
+            marcas_ref = []
+        if not any(s.referencias for s in a.secciones):
+            s_ref = Seccion("Referencias", 1, marcas_ref, referencias=True)
+            a.secciones.append(s_ref)
+        elif marcas_ref:
+            for s in a.secciones:
+                if s.referencias:
+                    s.criterios.extend(marcas_ref)
+        a.referencias = [bib.entrada(ref.clave) for ref in doc_ir.referencias]
+
+    return a
+
+
 # --------------------------------------------------------------------------
 # Cruce con la rúbrica
 # --------------------------------------------------------------------------
@@ -524,6 +647,22 @@ def buscar_docx(carpeta: Path) -> Path | None:
     return max(candidatos, key=lambda p: p.stat().st_mtime)
 
 
+def buscar_artefacto(carpeta: Path) -> Path | None:
+    """Devuelve el entregable principal de la tarea (`.docx`, `.tex` o `.typ`)."""
+    docx = buscar_docx(carpeta)
+    if docx is not None:
+        return docx
+    candidatos = [
+        p
+        for ext in ("*.tex", "*.typ")
+        for p in Path(carpeta).glob(ext)
+        if not p.name.startswith("~$")
+    ]
+    if not candidatos:
+        return None
+    return max(candidatos, key=lambda p: p.stat().st_mtime)
+
+
 def _coincide(apellido: str, anio: str, referencia: str) -> bool:
     """¿La entrada de referencias empieza por ese autor (personal o institucional) y lleva ese año?"""
     entrada = rub.normalizar(referencia.lstrip("*"))
@@ -547,11 +686,25 @@ def comprobar(carpeta: Path, docx: Path | None = None, hoy: datetime.date | None
         inf.errores.append("TAREA.md no tiene rúbrica: añade los criterios a la tabla "
                            "(o `tareas.py rubrica --importar <archivo.docx>`).")
     if docx is None or not docx.exists():
+        doc_md = carpeta / "documento.md"
+        artefacto_cientifico = buscar_artefacto(carpeta) if docx is None else None
+        if (
+            artefacto_cientifico is not None
+            and artefacto_cientifico.suffix.lower() in (".tex", ".typ")
+            and doc_md.is_file()
+        ):
+            if __package__ in (None, ""):
+                import ir_documento as ir_mod  # type: ignore[import-not-found]
+            else:
+                from . import ir_documento as ir_mod
+            doc_ir = ir_mod.parsear_archivo_markdown(doc_md)
+            return comprobar_ir(carpeta, doc_ir, artefacto=artefacto_cientifico, hoy=hoy)
+
         inf.coberturas = [Cobertura(c) for c in criterios]
         if tarea.estado == "pendiente":
-            inf.avisos.append("Tarea en estado 'pendiente': aún no se ha generado el archivo .docx (ejecuta `tareas.py generar`).")
+            inf.avisos.append("Tarea en estado 'pendiente': aún no se ha generado el entregable (ejecuta `tareas.py generar`).")
         else:
-            inf.errores.append("No hay ningún .docx generado en la carpeta: ejecuta "
+            inf.errores.append("No hay ningún entregable (.docx, .tex o .typ) generado en la carpeta: ejecuta "
                                "`tareas.py generar`.")
         return inf
 
@@ -651,6 +804,115 @@ def comprobar(carpeta: Path, docx: Path | None = None, hoy: datetime.date | None
     pdf = docx.with_suffix(".pdf")
     if pdf.exists() and pdf.stat().st_mtime + 1 < docx.stat().st_mtime:
         inf.avisos.append("El .pdf es más antiguo que el .docx: vuelve a convertirlo.")
+
+    hoy = hoy or datetime.date.today()
+    if tarea.fecha and tarea.fecha < hoy and tarea.estado == "pendiente":
+        inf.avisos.append(f"La fecha de entrega ({tarea.fecha}) ya pasó y la tarea sigue pendiente.")
+    return inf
+
+
+def comprobar_ir(
+    carpeta: Path,
+    doc_ir: object,
+    artefacto: Path | None = None,
+    hoy: datetime.date | None = None,
+) -> Informe:
+    """Ejecuta la auditoría de rúbrica y citas directamente sobre un `DocumentoIR`.
+
+    Permite que los motores `latex` y `typst` compartan las mismas garantías de
+    cobertura de rúbrica, proporcionalidad, pendientes y citas que `docx`.
+    """
+    carpeta = Path(carpeta).resolve()
+    tarea_md = carpeta / "TAREA.md"
+    inf = Informe(docx=artefacto)
+
+    if not tarea_md.exists():
+        inf.errores.append("Falta TAREA.md.")
+        return inf
+
+    tarea = ficha.leer_tarea(carpeta)
+    criterios = rub.leer(tarea.ruta)
+    a = analizar_ir(doc_ir)
+    inf.analisis = a
+    inf.coberturas = cruzar(criterios, a)
+
+    if not criterios:
+        inf.errores.append(
+            "TAREA.md no tiene rúbrica: añade los criterios a la tabla "
+            "(o `tareas.py rubrica --importar <archivo.docx>`)."
+        )
+
+    for cob in inf.coberturas:
+        c = cob.criterio
+        if not cob.cubierto:
+            inf.errores.append(
+                f"{c.id} sin cubrir: «{c.texto}». Márcalo con {{#{c.id}}} "
+                f"en el encabezado o en `transversales: [{c.id}]`."
+            )
+            continue
+        if cob.modo == "probable":
+            inf.avisos.append(
+                f"{c.id} se asoció por el título a «{cob.secciones[0].titulo}»; "
+                f"márcalo con {{#{c.id}}} para que sea seguro."
+            )
+        if cob.modo in ("marcado", "probable") and all(s.vacia for s in cob.secciones):
+            inf.errores.append(f"{c.id}: la sección «{cob.secciones[0].titulo}» está vacía.")
+        elif cob.ratio is not None and cob.ratio < 0.5:
+            inf.avisos.append(
+                f"{c.id} poco desarrollado: {cob.palabras} palabras frente a "
+                f"~{cob.esperado} según su peso ({formato_puntaje(c)})."
+            )
+        elif cob.ratio is not None and cob.ratio > 2.0 and cob.palabras > 150:
+            inf.avisos.append(
+                f"{c.id} desproporcionado: {cob.palabras} palabras frente a "
+                f"~{cob.esperado} según su peso ({formato_puntaje(c)})."
+            )
+
+    ids = {c.id for c in criterios}
+    marcados = {i for s in a.secciones for i in s.criterios} | a.transversales
+    for extra in sorted(marcados - ids):
+        inf.avisos.append(f"El documento marca {extra}, que no está en la rúbrica de TAREA.md.")
+
+    for s in a.secciones:
+        if s.vacia and not s.referencias and not s.criterios:
+            inf.avisos.append(f"La sección «{s.titulo}» está vacía.")
+    for seccion, texto in a.pendientes:
+        inf.errores.append(f"Contenido pendiente en «{seccion}»: {texto}")
+
+    if tarea.extension:
+        if a.palabras_cuerpo < 0.8 * tarea.extension:
+            inf.avisos.append(
+                f"Extensión corta: {a.palabras_cuerpo} palabras frente a "
+                f"~{tarea.extension} que pide TAREA.md."
+            )
+        elif a.palabras_cuerpo > 1.25 * tarea.extension:
+            inf.avisos.append(
+                f"Extensión larga: {a.palabras_cuerpo} palabras frente a "
+                f"~{tarea.extension} que pide TAREA.md."
+            )
+
+    for anomalia in a.anomalias_formato:
+        inf.errores.append(f"Error de formato documental: {anomalia}")
+
+    if a.citas and not a.hay_seccion_referencias:
+        inf.errores.append(f"Hay {len(a.citas)} citas en el texto pero no hay sección Referencias.")
+    elif a.hay_seccion_referencias and a.referencias:
+        for r in a.referencias:
+            if not any(_coincide(ap, an, r) for ap, an, _ in a.citas):
+                inf.avisos.append(f"Referencia que no se cita en el texto: {r[:70]}")
+
+    # Frescura de artefactos (.md -> .tex/.typ -> .pdf)
+    if artefacto is not None and artefacto.exists():
+        doc_md = carpeta / "documento.md"
+        if doc_md.exists() and doc_md.stat().st_mtime > artefacto.stat().st_mtime + 1:
+            inf.avisos.append(
+                f"documento.md es más reciente que {artefacto.name}: recompílalo."
+            )
+        pdf = artefacto.with_suffix(".pdf")
+        if pdf.exists() and pdf.stat().st_mtime + 1 < artefacto.stat().st_mtime:
+            inf.avisos.append(
+                f"El .pdf es más antiguo que {artefacto.name}: vuelve a compilarlo."
+            )
 
     hoy = hoy or datetime.date.today()
     if tarea.fecha and tarea.fecha < hoy and tarea.estado == "pendiente":

@@ -170,5 +170,155 @@ class TestBackendTypst(unittest.TestCase):
             self.assertTrue(res.ruta_bib.is_file())
 
 
+class TestAuditoriaYCitasEnIR(unittest.TestCase):
+    def _crear_tarea_tmp(self, raiz: Path, md: str) -> Path:
+        (raiz / "TAREA.md").write_text(
+            "# TAREA — Demo IR\n\n"
+            "- **Estado:** pendiente\n\n"
+            "## Rúbrica\n\n"
+            "| ID | Criterio | Puntaje | Dónde se cumple |\n"
+            "|---|---|---|---|\n"
+            "| C1 | Introducción y planteamiento | 4 | |\n"
+            "| C2 | Comparativa de motores | 4 | |\n"
+            "| C3 | Rigor transversal | 2 | |\n",
+            encoding="utf-8",
+        )
+        ruta_md = raiz / "documento.md"
+        ruta_md.write_text(md, encoding="utf-8")
+        return ruta_md
+
+    def test_comprobar_ir_cubre_rubrica_y_detecta_pendientes_y_huerfanas(self) -> None:
+        from plantillas import comprobar
+
+        with tempfile.TemporaryDirectory() as tmp:
+            carpeta = Path(tmp)
+            self._crear_tarea_tmp(carpeta, MD_CIENTIFICO)
+            doc_ir = ir_documento.parsear_markdown(MD_CIENTIFICO)
+            inf = comprobar.comprobar_ir(carpeta, doc_ir, artefacto=carpeta / "out.tex")
+
+            self.assertTrue(inf.ok, f"Errores inesperados: {inf.errores}")
+            self.assertEqual(inf.puntos, (10.0, 10.0))
+            self.assertEqual(len(inf.analisis.citas) if inf.analisis else 0, 2)
+
+            # Ahora inyectar pendiente (TODO) y cita huérfana [@fantasma]
+            md_roto = MD_CIENTIFICO + "\n\nTODO: completar sección con [@fantasma].\n"
+            doc_roto = ir_documento.parsear_markdown(md_roto)
+            inf_roto = comprobar.comprobar_ir(carpeta, doc_roto, artefacto=carpeta / "out.typ")
+            self.assertFalse(inf_roto.ok)
+            self.assertTrue(any("TODO" in e for e in inf_roto.errores))
+            self.assertTrue(any("@fantasma" in e for e in inf_roto.errores))
+
+    def test_verificar_ir_con_fetcher_inyectado(self) -> None:
+        import json
+
+        from plantillas import verificador_citas
+
+        doc_ir = ir_documento.parsear_markdown(MD_CIENTIFICO)
+
+        def fetcher_simulado(
+            url: str, _metodo: str, _timeout: float
+        ) -> verificador_citas.RespuestaHTTP:
+            if "api.crossref.org/works/10.48550" in url:
+                payload = {
+                    "message": {
+                        "title": ["Attention Is All You Need"],
+                        "author": [{"family": "Vaswani"}],
+                        "issued": {"date-parts": [[2017]]},
+                    }
+                }
+                return verificador_citas.RespuestaHTTP(
+                    status=200, cuerpo=json.dumps(payload), url_final=url
+                )
+            if "api.openalex.org" in url:
+                payload = {
+                    "results": [
+                        {
+                            "title": "The TeXbook",
+                            "publication_year": 1984,
+                            "authorships": [{"author": {"display_name": "Donald E. Knuth"}}],
+                        }
+                    ]
+                }
+                return verificador_citas.RespuestaHTTP(
+                    status=200, cuerpo=json.dumps(payload), url_final=url
+                )
+            return verificador_citas.RespuestaHTTP(status=404, url_final=url)
+
+        informe = verificador_citas.verificar_ir(doc_ir, fetcher=fetcher_simulado)
+        self.assertTrue(informe.ok, f"Errores: {informe.errores}")
+        self.assertEqual(len(informe.resultados), 2)
+        self.assertTrue(all(r.estado == "verificada" for r in informe.resultados))
+
+    def test_cli_compilar_latex_y_typst_audita_tarea(self) -> None:
+        import sys
+        from unittest import mock
+
+        from plantillas import tareas
+
+        with tempfile.TemporaryDirectory() as tmp:
+            carpeta = Path(tmp)
+            ruta_md = self._crear_tarea_tmp(carpeta, MD_CIENTIFICO)
+
+            with mock.patch.object(
+                sys, "argv", ["tareas", "compilar", str(ruta_md), "--motor", "latex", "--sin-pdf"]
+            ):
+                with self.assertRaises(SystemExit) as cm_tex:
+                    tareas.main()
+            self.assertEqual(cm_tex.exception.code, 0)
+            self.assertTrue((carpeta / "documento.tex").is_file())
+            tarea_txt = (carpeta / "TAREA.md").read_text(encoding="utf-8")
+            self.assertIn("1. Introducción", tarea_txt)
+            self.assertIn("todo el documento", tarea_txt)
+
+            with mock.patch.object(
+                sys, "argv", ["tareas", "compilar", str(ruta_md), "--motor", "typst", "--sin-pdf"]
+            ):
+                with self.assertRaises(SystemExit) as cm_typ:
+                    tareas.main()
+            self.assertEqual(cm_typ.exception.code, 0)
+            self.assertTrue((carpeta / "documento.typ").is_file())
+
+    def test_ciclo_vida_completo_latex_sin_docx_comprobar_auditar_marcar(self) -> None:
+        from plantillas import comprobar, ficha
+
+        with tempfile.TemporaryDirectory() as tmp:
+            materias = Path(tmp) / "materias"
+            materia = materias / "ia"
+            carpeta = materia / "P1_Paper_IR"
+            carpeta.mkdir(parents=True)
+            (materia / "MATERIA.md").write_text(
+                "# Inteligencia Artificial\n\n| Carpeta | Entrega | Estado |\n|---|---|---|\n"
+                "| `P1_Paper_IR` | P1 — Paper IR | pendiente |\n",
+                encoding="utf-8",
+            )
+            ruta_md = self._crear_tarea_tmp(carpeta, MD_CIENTIFICO)
+            doc_ir = ir_documento.parsear_archivo_markdown(ruta_md)
+            backend_latex.compilar_ir_a_latex(doc_ir, salida=carpeta / "documento.tex", compilar_pdf=False)
+
+            # Sin ningún .docx en la carpeta: comprobar(), buscar_artefacto() y auditar_todo() deben funcionar
+            self.assertIsNone(comprobar.buscar_docx(carpeta))
+            artefacto = comprobar.buscar_artefacto(carpeta)
+            self.assertIsNotNone(artefacto)
+            assert artefacto is not None
+            self.assertEqual(artefacto.suffix, ".tex")
+
+            inf = comprobar.comprobar(carpeta)
+            self.assertTrue(inf.ok, f"Errores inesperados: {inf.errores}")
+            self.assertEqual(inf.puntos, (10.0, 10.0))
+
+            resultados = comprobar.auditar_todo(materias)
+            self.assertEqual(len(resultados), 1)
+            self.assertTrue(resultados[0][1].ok)
+
+            # Marcar como lista vía cmd_marcar debe pasar sin --forzar (internamente usa comprobar())
+            import argparse
+
+            from plantillas.cli import comandos_gestion
+
+            args_marcar = argparse.Namespace(tarea=str(carpeta), estado="lista", forzar=False)
+            comandos_gestion.cmd_marcar(args_marcar, lambda _: carpeta, lambda p: p.name)
+            self.assertEqual(ficha.leer_tarea(carpeta).estado, "lista")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -43,8 +43,8 @@ def cmd_estado(args, materias_dir: Path) -> None:
             criterios = rub.leer(t.ruta)
             if not criterios:
                 cobertura = "sin rúbrica"
-            elif comp.buscar_docx(carpeta) is None:
-                cobertura = f"{len(criterios)} criterios, sin .docx"
+            elif comp.buscar_artefacto(carpeta) is None:
+                cobertura = f"{len(criterios)} criterios, sin entregable"
             else:
                 inf = comp.comprobar(carpeta)
                 cubiertos = sum(1 for c in inf.coberturas if c.cubierto)

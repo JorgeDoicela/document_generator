@@ -103,38 +103,40 @@ Reescribe `generar_documento.py` estructurando una sección por cada criterio de
 
 ### 6. `generar`
 
-Compila el documento Word (desde `generar_documento.py` o `documento.md`), ejecuta la auditoría estática y exporta a PDF.
+Compila el documento (desde `generar_documento.py` o `documento.md`), ejecuta la auditoría estática contra la rúbrica y exporta a PDF.
 
-* **Sintaxis:** `tareas generar <ruta_tarea> [--desde-md] [--motor docx|latex|typst] [--tema TEMA] [--citas ESTILO] [--sin-pdf]`
+* **Sintaxis:** `tareas generar <ruta_tarea> [--desde-md] [--motor docx|latex|typst] [--tema TEMA] [--citas ESTILO] [--verificar-citas] [--sin-pdf]`
 * **Opciones:**
-  - `--desde-md`: Compila `documento.md` mediante el compilador declarativo Markdown/YAML en lugar de ejecutar `generar_documento.py` (también se activa automáticamente si existe `documento.md` sin `generar_documento.py`).
+  - `--desde-md`: Compila `documento.md` mediante el compilador declarativo Markdown/YAML en lugar de ejecutar `generar_documento.py` (también se activa automáticamente si existe `documento.md` sin `generar_documento.py`, o al indicar `--motor latex|typst`).
   - `--motor {docx,latex,typst}`: Motor de salida al compilar `documento.md` (por defecto `docx`).
   - `--tema TEMA`: Sobrescribe el tema documental declarado al compilar desde `documento.md`.
   - `--citas {apa7,ieee,vancouver}`: Sobrescribe el estilo de citación al compilar desde `documento.md`.
-  - `--sin-pdf`: Omite la invocación a LibreOffice, generando únicamente el `.docx` y validando la rúbrica.
+  - `--verificar-citas`: Valida en línea la autenticidad de las referencias bibliográficas en cualquiera de los tres motores.
+  - `--sin-pdf`: Omite la compilación a PDF, generando únicamente el archivo fuente (`.docx`, `.tex` o `.typ`) y validando la rúbrica.
 * **Comportamiento:**
-  1. Ejecuta el intérprete Python sobre `generar_documento.py` o compila `documento.md`.
-  2. Ejecuta `comprobar()` sobre el `.docx` resultante.
+  1. Ejecuta el intérprete Python sobre `generar_documento.py` o compila `documento.md` mediante el motor seleccionado.
+  2. Ejecuta `comprobar()` (WordML) o `comprobar_ir()` (LaTeX/Typst) validando rúbrica, pendientes y citas.
   3. Actualiza la columna "Dónde se cumple" en `TAREA.md`.
-  4. Si la comprobación pasa sin errores, exporta el PDF final.
+  4. Si la comprobación pasa sin errores y no se indicó `--sin-pdf`, exporta el PDF final.
 
 ---
 
 ### 7. `comprobar`
 
-Audita el archivo `.docx` generado frente a los criterios de la rúbrica sin compilar de nuevo.
+Audita el entregable generado (`.docx`, o `.tex`/`.typ` junto a `documento.md`) frente a los criterios de la rúbrica sin compilar de nuevo.
 
-* **Sintaxis:** `tareas comprobar [<ruta_tarea>] [--actualizar] [--todas]`
+* **Sintaxis:** `tareas comprobar [<ruta_tarea>] [--actualizar] [--verificar-citas] [--todas]`
 * **Opciones:**
   - `--actualizar`: Escribe los resultados de la auditoría directamente en la columna "Dónde se cumple" de `TAREA.md`.
+  - `--verificar-citas`: Ejecuta además la verificación en línea de referencias sobre el `.docx` o sobre `documento.md`.
   - `--todas`: Si se especifica, delega automáticamente en `auditar` inspeccionando todas las tareas del repositorio.
-* **Salida:** Reporte detallado de cumplimiento (`[ok]`, `[falta]`), recuento de palabras por sección, balance de pesos, citas sin referencia y marcas de contenido pendiente.
+* **Salida:** Reporte detallado de cumplimiento (`[ok]`, `[falta]`), recuento de palabras por sección, balance de pesos, citas sin referencia, frescura frente a `.md`/`.pdf` y marcas de contenido pendiente.
 
 ---
 
 ### 8. `auditar`
 
-Ejecuta una auditoría estática global recursiva de todas las tareas académicas del repositorio en una sola ejecución.
+Ejecuta una auditoría estática global recursiva de todas las tareas académicas del repositorio en una sola ejecución, soportando entregables `.docx`, `.tex` y `.typ`.
 
 * **Sintaxis:** `tareas auditar [<materia>] [--actualizar]`
 * **Opciones:**
@@ -142,7 +144,7 @@ Ejecuta una auditoría estática global recursiva de todas las tareas académica
   - `--actualizar`: Actualiza la columna "Dónde se cumple" en cada `TAREA.md` evaluada.
 * **Comportamiento:**
   - Inspecciona cada directorio con `TAREA.md`.
-  - Valida la existencia del `.docx`, cobertura del 100% de rúbrica, citas bibliográficas y ausencia de marcadores pendientes.
+  - Valida la existencia del entregable (`.docx`, `.tex` o `.typ`), cobertura del 100% de rúbrica, citas bibliográficas y ausencia de marcadores pendientes.
   - Imprime una tabla consolidada con métricas agregadas por tarea.
   - Devuelve código de salida `0` si todos los entregables están conformes o `1` si existe al menos un error bloqueante.
 
@@ -215,7 +217,7 @@ Compila cualquier archivo Markdown con frontmatter YAML mediante el motor selecc
   - `--tema`: Sobrescribe el tema declarado en el frontmatter (`apa7`, `paper`, `ieee` o tema JSON).
   - `--citas`: Sobrescribe el estilo de citación (`apa7`, `ieee` o `vancouver`).
   - `--sin-pdf`: Genera únicamente el archivo fuente (`.docx`, `.tex` o `.typ`) sin compilar a PDF.
-* **Comportamiento:** En modo `docx`, si en la carpeta del `.md` existe un archivo `TAREA.md`, ejecuta automáticamente `comprobar()` y actualiza la cobertura de rúbrica.
+* **Comportamiento:** En los tres motores (`docx`, `latex` y `typst`), si en la carpeta del `.md` existe un archivo `TAREA.md`, ejecuta automáticamente la auditoría de rúbrica (`comprobar()` en `docx` o `comprobar_ir()` en `latex`/`typst`) y actualiza la columna "Dónde se cumple". Con `--verificar-citas`, valida en línea las referencias declaradas en el documento en cualquiera de los tres motores.
 
 ---
 
@@ -239,13 +241,14 @@ Lista en consola todos los estilos seleccionables por tipo de elemento (tablas, 
 
 ### 15. `verificar-citas`
 
-Audita en línea la autenticidad y existencia real de las referencias bibliográficas extraídas de un `.docx` o de una carpeta de tarea, previniendo citas alucinadas por modelos de IA. También puede activarse directamente con `--verificar-citas` en `generar`, `compilar` y `comprobar`.
+Audita en línea la autenticidad y existencia real de las referencias bibliográficas extraídas de un `.docx`, un archivo `.md` declarativo o una carpeta de tarea (con `.docx` o `documento.md`), previniendo citas alucinadas por modelos de IA. También puede activarse directamente con `--verificar-citas` en `generar`, `compilar` (en los 3 motores: `docx`, `latex` y `typst`) y `comprobar`.
 
 * **Sintaxis:**
   ```bash
-  tareas verificar-citas <archivo.docx | carpeta_tarea> [--estricto]
+  tareas verificar-citas <archivo.docx | archivo.md | carpeta_tarea> [--estricto]
   tareas comprobar <carpeta_tarea> --verificar-citas
   tareas generar <carpeta_tarea> --verificar-citas
+  tareas compilar <archivo.md> --motor latex --verificar-citas
   ```
 * **Comprobaciones:**
   - **DOIs (Crossref API):** Detecta DOIs inexistentes (HTTP 404) y DOIs reciclados que corresponden a otra obra distinta (`[ERROR]`).

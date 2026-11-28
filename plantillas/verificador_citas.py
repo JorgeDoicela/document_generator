@@ -579,6 +579,40 @@ def verificar_docx(
     )
 
 
+def verificar_ir(
+    doc_ir: Any,
+    *,
+    fetcher: Optional[FetcherFn] = None,
+    timeout: float = TIMEOUT_DEFECTO,
+    max_workers: int = 4,
+) -> InformeVerificacionCitas:
+    """Verifica en línea todas las referencias declaradas en un `DocumentoIR` (para LaTeX/Typst/MD)."""
+    bib = doc_ir.construir_bibliografia(estilo_citas="apa7")
+    entradas = [bib.entrada(ref.clave) for ref in doc_ir.referencias]
+    return verificar_referencias(
+        entradas,
+        fetcher=fetcher,
+        timeout=timeout,
+        max_workers=max_workers,
+    )
+
+
+def verificar_markdown(
+    ruta_md: Path,
+    *,
+    fetcher: Optional[FetcherFn] = None,
+    timeout: float = TIMEOUT_DEFECTO,
+    max_workers: int = 4,
+) -> InformeVerificacionCitas:
+    """Parsea un archivo `.md` y verifica en línea sus referencias declaradas en el frontmatter."""
+    if __package__ in (None, ""):
+        import ir_documento as ir_mod
+    else:
+        from . import ir_documento as ir_mod
+    doc_ir = ir_mod.parsear_archivo_markdown(ruta_md)
+    return verificar_ir(doc_ir, fetcher=fetcher, timeout=timeout, max_workers=max_workers)
+
+
 def imprimir_informe(informe: InformeVerificacionCitas, *, origen: str = "") -> None:
     """Imprime en consola un reporte sobrio y legible de la auditoría bibliográfica real."""
     cabecera = f"Verificación real de citas bibliográficas ({origen})" if origen else "Verificación real de citas bibliográficas"
