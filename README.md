@@ -36,9 +36,17 @@ El principio rector del sistema es determinista: los criterios de evaluación o 
 ## Inicio Rápido Multiplataforma
 
 ### Requisitos Previos
-- **Python 3.10+** (probado en Python 3.10 a 3.13 en Linux y Windows).
+- **Python 3.10+** (probado en Python 3.10 a 3.13 en Linux, macOS y Windows).
 - **Git**.
-- **LibreOffice** (opcional, requerido únicamente para la exportación automatizada a PDF).
+- **Motores de exportación PDF (opcionales según el `--motor` elegido):**
+
+| Motor | Archivo fuente (siempre funciona sin extras) | Compilador PDF opcional | Instalación rápida por SO | Comportamiento si no está instalado (fallback) |
+|---|---|---|---|---|
+| `docx` (defecto) | `.docx` editable | **LibreOffice** (`soffice`) | Windows: `winget install TheDocumentFoundation.LibreOffice`<br>macOS: `brew install --cask libreoffice`<br>Linux: `sudo apt install libreoffice` | Genera `.docx` válido y audita rúbrica; avisa al intentar exportar `.pdf` (usa `--sin-pdf` para omitir). |
+| `typst` | `.typ` + `_referencias.bib` | **Typst** (`python:typst` o CLI) | Todos los SO: `pip install -e ".[typst]"` (~30 MB, compila PDF en milisegundos) | Exporta `.typ` + `.bib` listos, audita rúbrica y muestra `[aviso]` con el comando de instalación (código de salida `0`). |
+| `latex` | `.tex` + `_referencias.bib` | **`xelatex`** (TinyTeX / TeX Live / MiKTeX) o `tectonic` | Multiplataforma recomendado: **TinyTeX** (~100 MB, 100% offline/CTAN)<br>Windows alt.: `winget install MiKTeX.MiKTeX`<br>Linux alt.: `sudo apt install texlive-xetex texlive-lang-spanish` | Fallback automático en cadena (`xelatex` → `lualatex` → `pdflatex` → `tectonic`); si falta compilador, exporta `.tex` + `.bib` para Overleaf/arXiv con `[aviso]` (`exit 0`). |
+
+> Ejecuta `./tareas verificar` (o `.\tareas.ps1 verificar` en Windows) para diagnosticar en un solo paso qué motores tienes disponibles en tu equipo y cómo instalar los opcionales.
 
 ### Linux y macOS
 ```bash

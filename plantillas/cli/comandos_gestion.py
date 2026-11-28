@@ -62,12 +62,14 @@ def cmd_verificar(_args, raiz: Path, git_fn: Callable) -> None:
     if latex_bin:
         print(f"  [ok]    LaTeX disponible ({latex_bin[0]}: {latex_bin[1]})")
     else:
-        print("  [--]    LaTeX no instalado (opcional; --motor latex igual exporta .tex + .bib)")
+        guia_tex = plataforma.instrucciones_instalacion_motor("latex")
+        print(f"  [--]    LaTeX no instalado (opcional; --motor latex igual exporta .tex + .bib | instalar: {guia_tex})")
     typst_bin = plataforma.buscar_typst()
     if typst_bin:
         print(f"  [ok]    Typst disponible ({typst_bin})")
     else:
-        print("  [--]    Typst no instalado (opcional; instala con: pip install -e \".[typst]\")")
+        guia_typ = plataforma.instrucciones_instalacion_motor("typst")
+        print(f"  [--]    Typst no instalado (opcional; instala con: {guia_typ})")
 
     print("Control de versiones (git)")
     try:

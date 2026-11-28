@@ -355,19 +355,22 @@ def renderizar_latex(
     return "\n".join(preambulo + cuerpo) + "\n", contenido_bib
 
 
-def compilar_pdf_latex(ruta_tex: Path, *, timeout: int = 120) -> Tuple[Optional[Path], Optional[str], Optional[str]]:
-    """Compila un `.tex` a `.pdf` usando `tectonic` (preferido) o `xelatex`/`lualatex`/`pdflatex` + `bibtex`."""
-    hallado = plataforma.buscar_compilador_latex()
-    if hallado is None:
-        return None, None, "No se encontró compilador LaTeX (tectonic/xelatex/pdflatex) en PATH."
+def _ejecutar_compilador_latex(
+    nombre: str, binario: str, ruta_tex: Path, *, timeout: int
+) -> Tuple[Optional[Path], Optional[str]]:
+    """Ejecuta un compilador LaTeX concreto y devuelve `(ruta_pdf, error)`."""
+    import os
 
-    nombre, binario = hallado
-    ruta_tex = Path(ruta_tex).resolve()
     carpeta = ruta_tex.parent
     env_utf8 = plataforma.entorno_utf8()
+    pdf = ruta_tex.with_suffix(".pdf")
 
     if nombre == "tectonic":
-        cmd = [binario, "--outdir", str(carpeta), str(ruta_tex)]
+        cmd = [binario, "--outdir", str(carpeta)]
+        bundle_url = os.environ.get("TECTONIC_BUNDLE_URL", "").strip()
+        if bundle_url:
+            cmd.extend(["-w", bundle_url])
+        cmd.append(str(ruta_tex))
         try:
             r = subprocess.run(
                 cmd,
@@ -381,11 +384,10 @@ def compilar_pdf_latex(ruta_tex: Path, *, timeout: int = 120) -> Tuple[Optional[
                 env=env_utf8,
             )
         except subprocess.TimeoutExpired:
-            return None, nombre, f"Compilación LaTeX ({nombre}) excedió el timeout de {timeout} s."
-        pdf = ruta_tex.with_suffix(".pdf")
+            return None, f"Compilación LaTeX ({nombre}) excedió el timeout de {timeout} s."
         if r.returncode == 0 and pdf.is_file():
-            return pdf, nombre, None
-        return None, nombre, f"{nombre} terminó con código {r.returncode}: {(r.stderr or r.stdout or '').strip()[-400:]}"
+            return pdf, None
+        return None, f"{nombre} terminó con código {r.returncode}: {(r.stderr or r.stdout or '').strip()[-400:]}"
 
     cmd = [binario, "-interaction=nonstopmode", "-halt-on-error", f"-output-directory={carpeta}", str(ruta_tex)]
     try:
@@ -394,10 +396,11 @@ def compilar_pdf_latex(ruta_tex: Path, *, timeout: int = 120) -> Tuple[Optional[
             text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env_utf8,
         )
         if r.returncode != 0:
-            return None, nombre, f"{nombre} terminó con código {r.returncode}: {(r.stderr or r.stdout or '').strip()[-400:]}"
+            return None, f"{nombre} terminó con código {r.returncode}: {(r.stderr or r.stdout or '').strip()[-400:]}"
 
-        # Si hay bibliografía y bibtex en PATH, ejecutar pasada bibtex + 2 pasadas para resolver citas
-        bibtex_bin = shutil.which("bibtex")
+        # Buscar `bibtex` primero junto al binario LaTeX (p. ej. TinyTeX fuera de PATH) y luego en PATH
+        bib_hermano = Path(binario).resolve().parent / ("bibtex.exe" if plataforma.es_windows() else "bibtex")
+        bibtex_bin = str(bib_hermano) if bib_hermano.is_file() else shutil.which("bibtex")
         if bibtex_bin and (carpeta / f"{ruta_tex.stem}.aux").is_file() and (carpeta / f"{ruta_tex.stem}_referencias.bib").is_file():
             subprocess.run(
                 [bibtex_bin, ruta_tex.stem], cwd=carpeta, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -409,12 +412,35 @@ def compilar_pdf_latex(ruta_tex: Path, *, timeout: int = 120) -> Tuple[Optional[
                     text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env_utf8,
                 )
     except subprocess.TimeoutExpired:
-        return None, nombre, f"Compilación LaTeX ({nombre}) excedió el timeout de {timeout} s."
+        return None, f"Compilación LaTeX ({nombre}) excedió el timeout de {timeout} s."
 
-    pdf = ruta_tex.with_suffix(".pdf")
     if r.returncode == 0 and pdf.is_file():
-        return pdf, nombre, None
-    return None, nombre, f"{nombre} terminó con código {r.returncode}: {(r.stderr or r.stdout or '').strip()[-400:]}"
+        return pdf, None
+    return None, f"{nombre} terminó con código {r.returncode}: {(r.stderr or r.stdout or '').strip()[-400:]}"
+
+
+def compilar_pdf_latex(ruta_tex: Path, *, timeout: int = 120) -> Tuple[Optional[Path], Optional[str], Optional[str]]:
+    """Compila un `.tex` a `.pdf` con fallback automático en cadena sobre los compiladores disponibles."""
+    disponibles = plataforma.listar_compiladores_latex()
+    if not disponibles:
+        guia = plataforma.instrucciones_instalacion_motor("latex")
+        return (
+            None,
+            None,
+            f"No se encontró compilador LaTeX (xelatex/lualatex/pdflatex/tectonic). Instala con: {guia}.",
+        )
+
+    ruta_tex = Path(ruta_tex).resolve()
+    errores: list[str] = []
+    ultimo_nombre = disponibles[0][0]
+    for nombre, binario in disponibles:
+        ultimo_nombre = nombre
+        pdf, err = _ejecutar_compilador_latex(nombre, binario, ruta_tex, timeout=timeout)
+        if pdf is not None:
+            return pdf, nombre, None
+        if err:
+            errores.append(err)
+    return None, ultimo_nombre, " | ".join(errores)
 
 
 def compilar_ir_a_latex(

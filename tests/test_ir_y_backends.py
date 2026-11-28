@@ -319,6 +319,59 @@ class TestAuditoriaYCitasEnIR(unittest.TestCase):
             comandos_gestion.cmd_marcar(args_marcar, lambda _: carpeta, lambda p: p.name)
             self.assertEqual(ficha.leer_tarea(carpeta).estado, "lista")
 
+    def test_typst_math_escapa_text_y_compila_pdf_real_si_instalado(self) -> None:
+        from plantillas import plataforma
+
+        expr = r"\forall c \in \mathcal{R}, \quad \text{Cobertura}(c) = \operatorname{argmax}_i \frac{x_i}{N}"
+        typ_math = backend_typst._latex_math_a_typst(expr)
+        self.assertIn('"Cobertura"', typ_math)
+        self.assertIn('op("argmax")', typ_math)
+        self.assertNotIn(r"\text{", typ_math)
+
+        if plataforma.buscar_typst() is not None:
+            md_con_text = MD_CIENTIFICO + "\n\n$$\n" + expr + "\n$$\n"
+            doc_ir = ir_documento.parsear_markdown(md_con_text)
+            with tempfile.TemporaryDirectory() as tmp:
+                res = backend_typst.compilar_ir_a_typst(
+                    doc_ir, salida=Path(tmp) / "real.typ", tema="paper", compilar_pdf=True
+                )
+                self.assertIsNone(res.error_compilacion, f"Error Typst: {res.error_compilacion}")
+                self.assertIsNotNone(res.ruta_pdf)
+                assert res.ruta_pdf is not None
+                self.assertTrue(res.ruta_pdf.is_file())
+                self.assertTrue(res.ruta_pdf.read_bytes().startswith(b"%PDF-"))
+
+    def test_latex_fallback_en_cadena_cuando_falla_primer_compilador(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tex = Path(tmp) / "paper.tex"
+            tex.write_text(r"\documentclass{article}\begin{document}Hola\end{document}", encoding="utf-8")
+            pdf_esperado = tex.with_suffix(".pdf")
+
+            def _ejecutar_simulado(
+                nombre: str, _bin: str, _ruta: Path, *, timeout: int = 120
+            ) -> tuple[Path | None, str | None]:
+                if nombre == "tectonic":
+                    return None, "tectonic sin red"
+                pdf_esperado.write_bytes(b"%PDF-1.4\n")
+                return pdf_esperado, None
+
+            with (
+                mock.patch.object(
+                    backend_latex.plataforma,
+                    "listar_compiladores_latex",
+                    return_value=[("tectonic", "/fake/tectonic"), ("xelatex", "/fake/xelatex")],
+                ),
+                mock.patch.object(
+                    backend_latex, "_ejecutar_compilador_latex", side_effect=_ejecutar_simulado
+                ),
+            ):
+                pdf, motor, err = backend_latex.compilar_pdf_latex(tex)
+            self.assertIsNone(err)
+            self.assertEqual(motor, "xelatex")
+            self.assertEqual(pdf, pdf_esperado)
+
 
 if __name__ == "__main__":
     unittest.main()

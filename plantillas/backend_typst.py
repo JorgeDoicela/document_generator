@@ -47,10 +47,23 @@ def escapar_typst(texto: str) -> str:
 def _latex_math_a_typst(expr: str) -> str:
     """Convierte expresiones matemáticas LaTeX comunes a sintaxis matemática válida de Typst."""
     s = expr.strip()
-    # Retirar envoltorios de entornos LaTeX (align, equation, gather) y convertir saltos \\ -> \
+    # Retirar envoltorios de entornos LaTeX (align, equation, gather) y delimitadores \left/\right
     s = re.sub(r"\\begin\{(?:align|aligned|equation|gather)\*?\}", "", s)
     s = re.sub(r"\\end\{(?:align|aligned|equation|gather)\*?\}", "", s)
+    s = re.sub(r"\\(?:left|right)(?=\s*[\(\)\[\]\{\}\|])", "", s)
     s = s.replace(r"\\", " \\ ")
+    # En Typst math, el texto literal dentro de \text{...}/\mathrm{...} debe ir entre comillas
+    # para que Typst no lo interprete como nombre de variable inexistente.
+    s = re.sub(
+        r"\\operatorname\s*\{([^{}]*)\}",
+        lambda m: f'op("{m.group(1).replace(chr(34), "")}")',
+        s,
+    )
+    s = re.sub(
+        r"\\(?:text|textrm|mathrm|textbf|mathit)\s*\{([^{}]*)\}",
+        lambda m: f'"{m.group(1).replace(chr(34), "")}"',
+        s,
+    )
     for _ in range(4):
         nuevo = re.sub(r"\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"(\1)/(\2)", s)
         nuevo = re.sub(r"\\sqrt\s*\{([^{}]*)\}", r"sqrt(\1)", nuevo)
@@ -306,7 +319,8 @@ def compilar_pdf_typst(ruta_typ: Path, *, timeout: int = 60) -> Tuple[Optional[P
     """Compila un `.typ` a `.pdf` usando el paquete Python `typst` o el binario `typst`."""
     hallado = plataforma.buscar_typst()
     if hallado is None:
-        return None, None, "Typst no está instalado (instala con: pip install -e \".[typst]\")."
+        guia = plataforma.instrucciones_instalacion_motor("typst")
+        return None, None, f"Typst no está instalado (instala con: {guia})."
 
     ruta_typ = Path(ruta_typ).resolve()
     pdf = ruta_typ.with_suffix(".pdf")

@@ -224,22 +224,76 @@ def buscar_libreoffice() -> Optional[str]:
     return None
 
 
-def buscar_compilador_latex() -> Optional[tuple[str, str]]:
-    """Localiza un compilador LaTeX disponible: devuelve (nombre, ruta_binario) o None.
+def _rutas_tinytex_bin() -> list[Path]:
+    """Directorios binarios estándar de TinyTeX por sistema operativo."""
+    home = Path.home()
+    if es_windows():
+        appdata = os.environ.get("APPDATA", "")
+        candidatos = []
+        if appdata:
+            candidatos.append(Path(appdata) / "TinyTeX" / "bin" / "windows")
+            candidatos.append(Path(appdata) / "TinyTeX" / "bin" / "win32")
+        candidatos.append(home / "AppData" / "Roaming" / "TinyTeX" / "bin" / "windows")
+        return [p for p in candidatos if p.is_dir()]
+    if es_macos():
+        base = home / "Library" / "TinyTeX" / "bin"
+    else:
+        base = home / ".TinyTeX" / "bin"
+    if not base.is_dir():
+        return []
+    return [p for p in sorted(base.iterdir()) if p.is_dir()]
 
-    Prioridad: `LATEX_BIN` -> `tectonic` -> `xelatex` -> `lualatex` -> `pdflatex`.
+
+def listar_compiladores_latex() -> list[tuple[str, str]]:
+    """Lista los compiladores LaTeX disponibles en orden de estabilidad multiplataforma.
+
+    Prioridad:
+      1. `LATEX_BIN` (override explícito del usuario)
+      2. `xelatex` -> `lualatex` -> `pdflatex` (TinyTeX / TeX Live / MiKTeX: 100% offline y CTAN)
+      3. `tectonic` (`.venv` o `PATH`, útil si ya tiene caché o `TECTONIC_BUNDLE_URL`)
     """
+    encontrados: list[tuple[str, str]] = []
+    vistos: set[str] = set()
+
+    def _agregar(nombre: str, ruta: str) -> None:
+        clave = os.path.normcase(str(Path(ruta).resolve()))
+        if clave not in vistos:
+            vistos.add(clave)
+            encontrados.append((nombre, ruta))
+
     override = os.environ.get("LATEX_BIN", "").strip()
     if override:
         ruta_ov = Path(override)
         if ruta_ov.is_file():
-            return (ruta_ov.stem.lower(), str(ruta_ov))
+            _agregar(ruta_ov.stem.lower(), str(ruta_ov))
 
-    for nombre in ("tectonic", "xelatex", "lualatex", "pdflatex"):
-        encontrado = shutil.which(nombre)
-        if encontrado:
-            return (nombre, encontrado)
-    return None
+    tinytex_dirs = _rutas_tinytex_bin()
+    ext_win = ".exe" if es_windows() else ""
+    for nombre in ("xelatex", "lualatex", "pdflatex"):
+        en_path = shutil.which(nombre)
+        if en_path:
+            _agregar(nombre, en_path)
+        for d in tinytex_dirs:
+            cand = d / f"{nombre}{ext_win}"
+            if cand.is_file():
+                _agregar(nombre, str(cand))
+
+    dir_venv_bin = Path(sys.executable).resolve().parent
+    for exe in ("tectonic.exe", "tectonic") if es_windows() else ("tectonic",):
+        cand_tec = dir_venv_bin / exe
+        if cand_tec.is_file():
+            _agregar("tectonic", str(cand_tec))
+    tec_path = shutil.which("tectonic")
+    if tec_path:
+        _agregar("tectonic", tec_path)
+
+    return encontrados
+
+
+def buscar_compilador_latex() -> Optional[tuple[str, str]]:
+    """Localiza el compilador LaTeX principal disponible: devuelve `(nombre, ruta_binario)` o `None`."""
+    disponibles = listar_compiladores_latex()
+    return disponibles[0] if disponibles else None
 
 
 def buscar_typst() -> Optional[str]:
@@ -250,6 +304,26 @@ def buscar_typst() -> Optional[str]:
     if importlib.util.find_spec("typst") is not None:
         return "python:typst"
     return shutil.which("typst")
+
+
+def instrucciones_instalacion_motor(motor: str) -> str:
+    """Devuelve la guía concisa de instalación del motor según el sistema operativo."""
+    m = motor.strip().lower()
+    if m == "typst":
+        return 'pip install -e ".[typst]"'
+    if m == "latex":
+        if es_windows():
+            return "TinyTeX (https://yihui.org/tinytex/) o winget install MiKTeX.MiKTeX (o sube .tex/.bib a Overleaf)"
+        if es_macos():
+            return "TinyTeX (https://yihui.org/tinytex/) o brew install --cask basictex (o Overleaf)"
+        return "TinyTeX (https://yihui.org/tinytex/) o sudo apt install texlive-xetex texlive-lang-spanish"
+    if m in ("libreoffice", "docx"):
+        if es_windows():
+            return "winget install TheDocumentFoundation.LibreOffice"
+        if es_macos():
+            return "brew install --cask libreoffice"
+        return "sudo apt install libreoffice"
+    return ""
 
 
 def entorno_libreoffice(tmp_dir: Path) -> dict[str, str]:

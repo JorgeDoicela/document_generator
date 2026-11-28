@@ -195,3 +195,18 @@ Para eliminar el ruido visual de carpetas de caché transitorias y mantener una 
    - `pyproject.toml` anida `requirements.txt`
    - `.env.example` anida `.env`
    - `.gitignore` anida `.gitattributes` y `.editorconfig`
+
+---
+
+## 5. Instalación de Motores Opcionales y Política de Fallbacks
+
+El núcleo del framework genera siempre los archivos fuente (`.docx`, `.tex` + `.bib`, `.typ` + `.bib`) y ejecuta la auditoría de rúbricas (`comprobar.py`) y verificación de citas (`verificador_citas.py`) sin exigir compiladores externos. La exportación a PDF se resuelve de forma desacoplada por motor mediante `plantillas/plataforma.py`:
+
+| Motor | Detección automática | Comando de instalación por SO | Política de fallback si falta el binario |
+|---|---|---|---|
+| `docx` | `SOFFICE_BIN` -> `PATH` -> rutas estándar | Windows: `winget install TheDocumentFoundation.LibreOffice`<br>macOS: `brew install --cask libreoffice`<br>Linux: `sudo apt install libreoffice` | Genera y audita el `.docx`; falla solo la fase PDF (se puede omitir con `--sin-pdf`). |
+| `typst` | `python:typst` (PyPI) -> `typst` en `PATH` | `pip install -e ".[typst]"` (o `pip install -e ".[scientific]"`) | Exporta `.typ` + `_referencias.bib`, ejecuta `comprobar_ir()` y emite `[aviso]` con la guía de instalación sin abortar (`exit 0`). |
+| `latex` | `LATEX_BIN` -> `xelatex` -> `lualatex` -> `pdflatex` (`PATH` y TinyTeX) -> `tectonic` (`.venv`/`PATH`) | Multiplataforma recomendado: **TinyTeX** (~100 MB, mirrors CTAN)<br>Windows alt.: `winget install MiKTeX.MiKTeX`<br>Linux alt.: `sudo apt install texlive-xetex texlive-lang-spanish` | Fallback automático en cadena si un compilador falla (p. ej. `tectonic` sin red); si no hay ninguno instalado, exporta `.tex` + `_referencias.bib` listos para Overleaf/arXiv, ejecuta `comprobar_ir()` y emite `[aviso]` (`exit 0`). |
+
+- **Distinción entre ausencia de binario vs. error de compilación:** Si el compilador **no está instalado**, los motores científicos emiten `[aviso]` y devuelven código `0` (fallback limpio). Si el compilador **sí está instalado** pero la compilación falla por sintaxis o un activo roto, se emite `[error]` en `stderr` y el proceso devuelve código `1`.
+- **Diagnóstico unificado:** `tareas verificar` consulta `plataforma.instrucciones_instalacion_motor()` y muestra el estado y comando exacto de instalación para el sistema operativo en uso.

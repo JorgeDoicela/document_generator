@@ -77,6 +77,8 @@ _LATEX_COMANDOS_UNICODE = (
     (r"\\infty\b", "∞"),
     (r"\\sum\b", "∑"),
     (r"\\prod\b", "∏"),
+    (r"\\int\b", "∫"),
+    (r"\\partial\b", "∂"),
     (r"\\langle\b", "⟨"),
     (r"\\rangle\b", "⟩"),
     (r"\\ldots\b", "…"),
@@ -120,6 +122,13 @@ _LATEX_COMANDOS_UNICODE = (
     (r"\\Omega\b", "Ω"),
 )
 
+# En LaTeX, un comando `\cmd` termina en cualquier carácter no alfabético (p. ej. `_` en `\sum_{i=1}`
+# o `\alpha_i`), mientras que `\b` trata `_` como parte de palabra y dejaba el comando sin convertir.
+_LATEX_PATRONES_COMPILADOS = tuple(
+    (re.compile(patron[:-2] + r"(?![A-Za-z])" if patron.endswith(r"\b") else patron), reemplazo)
+    for patron, reemplazo in _LATEX_COMANDOS_UNICODE
+)
+
 
 def normalizar_latex_a_unicode(formula: str) -> str:
     """Convierte comandos LaTeX a Unicode matemático compatible con Cambria Math / LibreOffice OMML.
@@ -159,8 +168,8 @@ def normalizar_latex_a_unicode(formula: str) -> str:
     s = re.sub(r"\\(?:left|right|Big|big|Bigg|bigg|bigl|bigr|Bigl|Bigr)\s*([()\[\]{}|.])", r"\1", s)
     s = s.replace(r"\{", "{").replace(r"\}", "}")
 
-    for patron, reemplazo in _LATEX_COMANDOS_UNICODE:
-        s = re.sub(patron, reemplazo, s)
+    for patron_re, reemplazo in _LATEX_PATRONES_COMPILADOS:
+        s = patron_re.sub(reemplazo, s)
 
     s = re.sub(r"\\(?:qquad|quad)", "  ", s)
     s = re.sub(r"\\[,;:!]", " ", s)
