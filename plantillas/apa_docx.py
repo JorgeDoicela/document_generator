@@ -101,7 +101,7 @@ __all__ = [
     "fecha_hoy", "fecha_portada", "formula_bloque", "guardar_documento",
     "insertar_indice_automatico", "leer_fuente", "nombre_entregable",
     "normalizar_latex_a_unicode", "nuevo_documento", "nuevo_documento_tematico",
-    "parrafo", "referencia", "referencias", "resumen_ejecutivo",
+    "parrafo", "referencia", "referencias", "resumen_apa", "resumen_ejecutivo",
     "salto_de_pagina", "tabla", "tabla_academica", "tabla_institucional",
     "texto_a_omml", "titulo", "transversal", "vinieta",
 ]
@@ -485,6 +485,64 @@ def apendice(doc, titulo_apendice: str = "", *, letra: Optional[str] = None, cri
     if titulo_apendice:
         parrafo(doc, titulo_apendice.strip(), alineacion=WD_ALIGN_PARAGRAPH.CENTER, sangria=False, negrita=True)
     return p_h
+
+
+def resumen_apa(
+    doc,
+    texto: str,
+    palabras_clave=None,
+    *,
+    titulo_seccion: str = "Resumen",
+    salto_despues: bool = True,
+):
+    """Inserta una página de Resumen/Abstract conforme a APA 7 (Sec. 2.9–2.10).
+
+    - Etiqueta centrada en negrita ('Resumen' o 'Abstract'), Times New Roman 12 pt, doble espacio.
+    - Párrafo de resumen sin sangría de primera línea.
+    - Línea opcional 'Palabras clave:' en cursiva con sangría de primera línea de 0.5 pulgadas.
+    """
+    tema = _tema_activo(doc)
+    f_nombre = tema.fuente if tema is not None else FUENTE
+    tam = tema.tamano_cuerpo if tema is not None else 12
+    color_txt = tema.rgb_texto() if tema is not None else NEGRO
+    esp = tema.interlineado if tema is not None else 2.0
+
+    p_tit = parrafo(
+        doc,
+        titulo_seccion,
+        alineacion=WD_ALIGN_PARAGRAPH.CENTER,
+        sangria=False,
+        negrita=True,
+    )
+    parrafo(doc, str(texto).strip(), sangria=False)
+
+    if palabras_clave:
+        if isinstance(palabras_clave, str):
+            lista_kw = [k.strip() for k in palabras_clave.split(",") if k.strip()]
+        else:
+            lista_kw = [str(k).strip() for k in palabras_clave if str(k).strip()]
+        if lista_kw:
+            p_kw = doc.add_paragraph()
+            p_kw.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            pf = p_kw.paragraph_format
+            pf.line_spacing = esp
+            pf.space_before = Pt(0)
+            pf.space_after = Pt(0)
+            pf.first_line_indent = Inches(0.5)
+            pf.widow_control = True
+            r_lbl = p_kw.add_run("Palabras clave: ")
+            r_lbl.italic = True
+            _oxml.fijar_fuente_run(r_lbl, f_nombre)
+            r_lbl.font.size = Pt(tam)
+            r_lbl.font.color.rgb = color_txt
+            r_val = p_kw.add_run(", ".join(lista_kw))
+            _oxml.fijar_fuente_run(r_val, f_nombre)
+            r_val.font.size = Pt(tam)
+            r_val.font.color.rgb = color_txt
+
+    if salto_despues:
+        salto_de_pagina(doc)
+    return p_tit
 
 
 def transversal(doc, *criterios):
@@ -932,6 +990,9 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
     for linea_texto in bloque_portada:
         parrafo(doc, linea_texto, alineacion=WD_ALIGN_PARAGRAPH.CENTER, sangria=False)
     salto_de_pagina(doc)
+
+    if resumen:
+        resumen_apa(doc, resumen, palabras_clave=palabras_clave, salto_despues=True)
 
     if indice:
         p = doc.add_paragraph()

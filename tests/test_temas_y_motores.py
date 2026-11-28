@@ -935,6 +935,35 @@ class TestRegresionesTipograficasYTemas(unittest.TestCase):
             omml.formula_bloque("x + 1 = 2")
             self.assertTrue(any(issubclass(item.category, DeprecationWarning) for item in w))
 
+    def test_resumen_apa7_sin_sangria_y_palabras_clave_en_cursiva(self):
+        from plantillas import apa_docx
+
+        with tempfile.TemporaryDirectory() as tmp:
+            salida = Path(tmp) / "apa7_con_resumen.docx"
+            doc, _, _ = apa_docx.nuevo_documento(
+                titulo="Estudio APA 7",
+                materia="Metodología",
+                salida=salida,
+                nombre="Ana Pérez",
+                institucion="Universidad Ejemplo",
+                carrera="Ingeniería",
+                formato="apa7",
+                resumen="Este resumen valida el formato oficial APA 7 sin sangría de primera línea.",
+                palabras_clave=["APA 7", "OpenXML", "rigor académico"],
+            )
+            textos = [p.text for p in doc.paragraphs]
+            self.assertIn("Resumen", textos)
+            idx_res = textos.index("Resumen")
+            p_res = doc.paragraphs[idx_res + 1]
+            self.assertIn("sin sangría", p_res.text)
+            self.assertIsNone(p_res.paragraph_format.first_line_indent)
+
+            p_kw = doc.paragraphs[idx_res + 2]
+            self.assertTrue(p_kw.text.startswith("Palabras clave: "))
+            self.assertTrue(p_kw.runs[0].italic)
+            self.assertFalse(p_kw.runs[0].bold)
+            self.assertAlmostEqual(p_kw.paragraph_format.first_line_indent.inches, 0.5, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()
