@@ -7,7 +7,7 @@ from pathlib import Path
 
 from docx import Document
 
-RAIZ = Path(__file__).resolve().parents[1]
+RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "plantillas"))
 
 from plantillas import comprobar  # noqa: E402

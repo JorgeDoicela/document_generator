@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parent.parent
+RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "plantillas"))
 
 from plantillas import apa_docx  # noqa: E402

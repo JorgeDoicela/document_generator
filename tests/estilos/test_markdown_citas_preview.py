@@ -10,7 +10,7 @@ from unittest import mock
 
 from docx import Document
 
-RAIZ = Path(__file__).resolve().parent.parent
+RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "plantillas"))
 
 from plantillas import (  # noqa: E402

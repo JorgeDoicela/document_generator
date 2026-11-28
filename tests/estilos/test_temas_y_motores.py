@@ -19,7 +19,7 @@ from plantillas import (
 )
 from plantillas import formato_institucional as inst
 
-RAIZ = Path(__file__).resolve().parent.parent
+RAIZ = Path(__file__).resolve().parents[2]
 
 
 def _tema_custom_demo() -> temas.TemaDocumental:

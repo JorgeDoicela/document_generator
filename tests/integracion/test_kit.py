@@ -13,7 +13,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parent.parent
+RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "plantillas"))
 
 ENV = textwrap.dedent("""\
