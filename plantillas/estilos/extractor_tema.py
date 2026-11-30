@@ -534,7 +534,9 @@ def _color_dominante_acento_en_imagenes(rutas_imagenes: List[Path]) -> Optional[
             with Image.open(ruta) as img:
                 rgba = img.convert("RGBA")
                 rgba.thumbnail((160, 160))
-                for r, g, b, a in rgba.getdata():
+                raw = rgba.tobytes()
+                for i in range(0, len(raw), 4):
+                    r, g, b, a = raw[i], raw[i + 1], raw[i + 2], raw[i + 3]
                     if a < 180:
                         continue
                     # Excluir blancos, negros y grises neutros
