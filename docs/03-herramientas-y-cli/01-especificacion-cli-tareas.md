@@ -80,11 +80,11 @@ Crea la estructura de una tarea dentro de una materia existente.
 
 ### 4. `rubrica`
 
-Inspecciona la rúbrica registrada en `TAREA.md` o importa una rúbrica oficial desde un documento Word del docente.
+Inspecciona la rúbrica registrada en `TAREA.md` o importa una rúbrica oficial desde un documento Word (`.docx`) o PDF (`.pdf`) del docente.
 
-* **Sintaxis:** `tareas rubrica <ruta_tarea> [--importar <archivo.docx>]`
+* **Sintaxis:** `tareas rubrica <ruta_tarea> [--importar <archivo.docx|pdf>] [--forzar]`
 * **Opciones:**
-  - `--importar <docx>`: Parsea las tablas del documento Word especificado, detecta filas de criterios y puntajes, y sobreescribe la sección `## Rúbrica` de `TAREA.md`.
+  - `--importar <archivo>`: Parsea las tablas del documento `.docx` o `.pdf` especificado (fusionando tablas PDF partidas entre páginas consecutivas mediante PyMuPDF), detecta filas de criterios y puntajes, y sobreescribe la sección `## Rúbrica` de `TAREA.md`.
 * **Salida sin opciones:** Imprime en terminal la tabla de criterios, su puntaje y su peso porcentual calculado.
 
 ---
@@ -188,20 +188,20 @@ Transiciona el estado de una tarea sincronizando simultáneamente `TAREA.md` y l
 
 ### 12. `temas`
 
-Gestiona los temas documentales del framework (`plantillas/temas.py`, `plantillas/extractor_tema.py` y `plantillas/preview_tema.py`): lista los presets y temas locales disponibles, genera moldes `theme.json`, extrae automáticamente el formato desde cualquier `.docx` de referencia o genera muestras visuales de validación.
+Gestiona los temas documentales del framework (`plantillas/estilos/temas.py`, `plantillas/estilos/extractor_tema.py` y `plantillas/estilos/preview_tema.py`): lista los presets y temas locales disponibles, genera moldes `theme.json`, extrae automáticamente el formato desde cualquier `.docx` o `.pdf` de referencia o genera muestras visuales de validación.
 
 * **Sintaxis:**
   ```bash
   tareas temas
   tareas temas --crear <nombre> [--base <preset>] [--local]
-  tareas temas --extraer <archivo.docx> [--nombre <slug>] [--compartido]
+  tareas temas --extraer <archivo.docx|pdf> [--nombre <slug>] [--compartido]
   tareas temas --preview <tema|todos> [--salida <ruta>] [--citas apa7|ieee|vancouver] [--sin-pdf]
   ```
 * **Opciones:**
   - *(sin opciones)*: Imprime los presets oficiales (`apa7`, `paper`) y los temas detectados en `themes/` y `themes/local/`.
   - `--crear <nombre>`: Crea un archivo `theme.json` editable heredando del preset `--base` (`apa7` por defecto; también admite `paper` y sus alias `arxiv`/`preprint`). Con `--local`, lo guarda en `themes/local/` (ignorado por Git).
-  - `--extraer <archivo.docx>`: Analiza el OpenXML del `.docx` suministrado e infiere márgenes, tipografía, interlineado, color primario, estilo de tabla (`grid`/`apa`) e imágenes embebidas (`header`, `logo_portada`, `banner_inferior`), generando el `theme.json` en `themes/local/<slug>/` por defecto (o en `themes/<slug>/` con `--compartido`).
-  - `--nombre <slug>`: Identificador explícito del tema al usar `--extraer` (si se omite, se deriva del nombre del `.docx`).
+  - `--extraer <archivo.docx|pdf>`: Analiza el OpenXML de un `.docx` o la geometría, tipografía, trazos vectoriales e imágenes de un `.pdf` (componiendo encabezados multiparte a 300 DPI cuando corresponde) e infiere márgenes, tipografía, interlineado, color primario, estilo de portada (`portada`/`articulo`), estilo de tabla (`grid`/`apa`) e imágenes embebidas (`header`, `logo_portada`, `banner_inferior`), generando el `theme.json` en `themes/local/<slug>/` por defecto (o en `themes/<slug>/` con `--compartido`).
+  - `--nombre <slug>`: Identificador explícito del tema al usar `--extraer` (si se omite, se deriva del nombre del archivo).
   - `--preview <tema|todos>`: Genera un documento de muestra en `.pdf` (o `.docx` con `--sin-pdf`) en `themes/.previews/` (o en `--salida`) para validar visualmente portada/cabecera, tipografía, OMML, tablas, código y referencias del tema (incluyendo `apa7` y `paper`). Con `todos` previsualiza `paper` y los temas personalizados sin duplicar `apa7`.
 
 ---

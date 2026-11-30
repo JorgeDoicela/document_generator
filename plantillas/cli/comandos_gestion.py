@@ -51,6 +51,7 @@ def cmd_verificar(_args, raiz: Path, git_fn: Callable) -> None:
         ("PIL", "Pillow"),
         ("lxml", "lxml"),
         ("pypdf", "pypdf"),
+        ("pymupdf", "pymupdf"),
     ):
         informe(importlib.util.find_spec(modulo) is not None, f"{paquete} instalado")
 
@@ -247,12 +248,17 @@ def cmd_tarea(
     if ficha_materia.exists():
         texto = ficha_materia.read_text(encoding="utf-8")
         if "| Carpeta | Entrega | Estado |" in texto:
-            fila = f"| `{base}` | {codigo} — {ficha.escapar_celda(args.titulo)} | pendiente |\n"
-            ficha_materia.write_text(texto.rstrip("\n") + "\n" + fila, encoding="utf-8")
+            fila = f"| `{base}` | {codigo} — {ficha.escapar_celda(args.titulo)} | pendiente |"
+            patron_dup = re.compile(rf"^\|\s*`{re.escape(base)}`\s*\|.*$", re.MULTILINE)
+            if patron_dup.search(texto):
+                nuevo_txt = patron_dup.sub(fila, texto, count=1)
+                ficha_materia.write_text(nuevo_txt, encoding="utf-8")
+            else:
+                ficha_materia.write_text(texto.rstrip("\n") + "\n" + fila + "\n", encoding="utf-8")
 
     print(f"Tarea creada: {ruta_carpeta}/")
     print("  1. Deja el enunciado y la RÚBRICA en enunciado/ (e insumos grupales o borradores en insumos/).")
-    print(f"  2. Pasa la rúbrica a TAREA.md (tareas.py rubrica {ruta_carpeta} --importar <rubrica.docx>)")
+    print(f"  2. Pasa la rúbrica a TAREA.md (tareas.py rubrica {ruta_carpeta} --importar <rubrica.docx|pdf>)")
 
     print("     y completa la fecha, la extensión y el formato.")
     print(f"  3. tareas.py esqueleto {ruta_carpeta}   → una sección por criterio")

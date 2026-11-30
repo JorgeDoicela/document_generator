@@ -33,7 +33,7 @@ def exportar_preview_pdf(rutas: list[Path], raiz: Path, *, conservar_docx: bool)
 
 
 def cmd_temas(args, raiz: Path, ruta_relativa: Callable[[Path], str]) -> None:
-    """Lista los temas documentales, crea un molde, extrae desde .docx o genera vista previa."""
+    """Lista los temas documentales, crea un molde, extrae desde .docx/.pdf o genera vista previa."""
     if getattr(args, "preview", None):
         try:
             rutas = preview_tema.generar_previews(
@@ -59,12 +59,12 @@ def cmd_temas(args, raiz: Path, ruta_relativa: Callable[[Path], str]) -> None:
 
     if args.extraer:
         try:
-            res = extractor_tema.extraer_tema_desde_docx(
+            res = extractor_tema.extraer_tema(
                 args.extraer,
                 nombre=args.nombre,
                 privado=not args.compartido,
             )
-        except (FileNotFoundError, ValueError) as exc:
+        except (FileNotFoundError, ValueError, RuntimeError) as exc:
             sys.exit(f"Error al extraer tema: {exc}")
         print(f"Tema extraído: {res.tema.nombre} -> {ruta_relativa(res.ruta_json)}")
         for det in res.detalles:

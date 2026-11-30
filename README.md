@@ -13,7 +13,7 @@ El principio rector del sistema es determinista: los criterios de evaluación o 
 1. **Presets Oficiales (`apa7` y `paper`) y Sistema de Temas JSON (`plantillas/estilos/temas.py`, `plantillas/wordml/formato_institucional.py`, `plantillas/wordml/apa_docx.py`):**
    - **Preset oficial `apa7`:** norma APA 7.ª edición (papel US Letter, Times New Roman 12 pt, doble espacio, márgenes de 1", encabezados niveles 1–5, citas en bloque, apéndices, control de viudas/huérfanas, paginación superior derecha en Times New Roman 12 pt y tablas de 3 líneas).
    - **Preset oficial `paper` (alias `arxiv`, `preprint`):** artículo científico moderno a una columna (papel A4 `8.27" × 11.69"`, Georgia 11 pt, interlineado `1.24`, cabecera directa en página 1 con título 20 pt, autores, afiliación, resumen en negrita y divisor horizontal, encabezado corriente desde página 2 y tablas *booktabs* de 3 líneas).
-   - **Temas institucionales/personalizados (`theme.json`):** configura colores, tipografía, geometría de página, modo de portada (`portada` o `articulo`), interlineado, márgenes, encabezados, logos y banners sin tocar Python, o extráelos automáticamente desde cualquier `.docx` con `./tareas temas --extraer`. Los temas privados se guardan en `themes/local/` (ignorados por Git).
+   - **Temas institucionales/personalizados (`theme.json`):** configura colores, tipografía, geometría de página, modo de portada (`portada` o `articulo`), interlineado, márgenes, encabezados, logos y banners sin tocar Python, o extráelos automáticamente desde cualquier `.docx` o `.pdf` con `./tareas temas --extraer`. Los temas privados se guardan en `themes/local/` (ignorados por Git).
 2. **Ingeniería OpenXML de Alta Fidelidad (`omml.py`, `bloques.py`, `visual.py`):**
    - **Ecuaciones matemáticas OMML vectoriales (`omml.py`):** convierte expresiones y comandos LaTeX a Unicode + XML OMML (`<m:oMathPara>`) compatible con Microsoft Word y LibreOffice (sin caracteres rotos ni desbordes horizontales).
    - **Bloques editoriales universales (`bloques.py`):** texto enriquecido Markdown (`**negrita**`, `*cursiva*`, `` `código inline` ``, superíndices/subíndices), párrafos estructurados sin estiramiento tipográfico, resúmenes ejecutivos con palabras clave, índices automáticos nativos (TOC), metadatos Core Properties y figuras con pies idempotentes.
@@ -24,10 +24,10 @@ El principio rector del sistema es determinista: los criterios de evaluación o 
    - Soporta citación y referencias en **APA 7**, **IEEE numérico (`[1]`)** y **Vancouver (`(1)`)**, con auditoría estática biyectiva automática en `comprobar.py`.
    - Genera muestras visuales rápidas de cualquier tema o de todos los temas con `./tareas temas --preview <tema|todos>`.
 4. **Pipeline Guiado por Rúbricas y Auditoría Estática (`rubrica.py`, `esqueleto.py`, `comprobar.py`):**
-   - Importa rúbricas desde `.docx` o `TAREA.md` y genera esqueletos ponderados por puntaje.
-   - Audita el `.docx` a nivel XML: cobertura del 100% de criterios (`w:bookmarkStart`), proporcionalidad de palabras, correspondencia biyectiva entre citas y referencias (APA 7, IEEE y Vancouver), detección de fugas LaTeX/Markdown y prevención de defectos visuales.
+   - Importa rúbricas automáticamente desde `.docx`, `.pdf` (incluidas tablas partidas entre páginas) o `TAREA.md` y genera esqueletos ponderados por puntaje.
+   - Audita el entregable a nivel XML/IR: cobertura del 100% de criterios (`w:bookmarkStart`), proporcionalidad de palabras, correspondencia biyectiva entre citas y referencias (APA 7 con soporte de apellidos compuestos, IEEE y Vancouver), detección de fugas LaTeX/Markdown y prevención de defectos visuales.
 5. **Ecosistema de Agentes IA (`.agents/`):**
-   - Incluye reglas (`AGENTS.md`) y 4 skills especializadas (`.agents/skills/`) para flujos asistidos por IA en análisis de consignas, rigor académico, ingeniería OpenXML y laboratorios técnicos.
+   - Incluye reglas (`AGENTS.md`) y 5 skills especializadas (`.agents/skills/`) para flujos asistidos por IA en análisis de consignas, rigor académico, ingeniería OpenXML, laboratorios técnicos y publicación científica/técnica multi-backend (`docx`, `latex`, `typst`).
 6. **Privacidad por Diseño:**
    - El workspace personal del usuario (`materias/*`), los temas privados (`themes/local/*`) y las vistas previas (`themes/.previews/*`) conservan únicamente sus archivos `.gitkeep` en Git y su contenido queda excluido junto con `.env` por defecto.
 
@@ -97,19 +97,19 @@ inst.guardar_documento(doc, "informe_apa7.docx")
 
 ### 2. Extraer o crear tu propio tema institucional o corporativo
 ```bash
-# Extraer automáticamente tipografía, márgenes, colores e imágenes desde cualquier .docx oficial
-./tareas temas --extraer enunciado/plantilla.docx --nombre mi-universidad
+# Extraer automáticamente tipografía, márgenes, colores e imágenes desde cualquier .docx o .pdf oficial
+./tareas temas --extraer enunciado/plantilla.pdf --nombre mi-universidad
 
 # O crear un molde manual en themes/local/ (ignorado por Git)
 ./tareas temas --crear mi-universidad --base apa7 --local
 ```
-El comando `--extraer` analiza el OpenXML del documento de referencia y genera `themes/local/mi-universidad/theme.json` con sus activos gráficos listos para usar con `tema="mi-universidad"`.
+El comando `--extraer` analiza el OpenXML de archivos `.docx` o la geometría, tipografía, trazos vectoriales e imágenes de archivos `.pdf` (incluyendo encabezados compuestos) y genera `themes/local/mi-universidad/theme.json` con sus activos gráficos listos para usar con `tema="mi-universidad"`.
 
 ### 3. Flujo Completo Guiado por Rúbricas
 ```bash
 ./tareas materia ingenieria-software "Ingeniería de Software"
 ./tareas tarea ingenieria-software A1 "Arquitectura Limpia"
-./tareas rubrica materias/ingenieria-software/A1_Arquitectura_Limpia --importar enunciado/rubrica.docx
+./tareas rubrica materias/ingenieria-software/A1_Arquitectura_Limpia --importar enunciado/rubrica.pdf
 ./tareas esqueleto materias/ingenieria-software/A1_Arquitectura_Limpia
 ./tareas generar materias/ingenieria-software/A1_Arquitectura_Limpia
 ./tareas estado
@@ -122,12 +122,12 @@ El comando `--extraer` analiza el OpenXML del documento de referencia y genera `
 | Comando | Descripción |
 |---|---|
 | `./tareas verificar` | Comprueba entorno (`.venv`, dependencias, `.env`, LibreOffice y Git). |
-| `./tareas temas [--crear NOMBRE] [--extraer DOCX] [--preview TEMA\|todos]` | Lista presets/temas, crea un molde `theme.json`, extrae formato desde un `.docx` o genera vista previa visual. |
+| `./tareas temas [--crear NOMBRE] [--extraer ARCHIVO] [--preview TEMA\|todos]` | Lista presets/temas, crea un molde `theme.json`, extrae formato desde un `.docx` o `.pdf`, o genera vista previa visual. |
 | `./tareas estilos [--catalogo] [--tema TEMA] [--sin-pdf]` | Lista todos los estilos elegibles (tablas, terminales, código, citas, temas y portadas) o genera su muestrario visual en PDF. |
 | `./tareas compilar <archivo.md> [--motor docx\|latex\|typst] [--tema TEMA] [--citas apa7\|ieee\|vancouver] [--verificar-citas] [--sin-pdf]` | Compila Markdown/YAML a `.docx`/`.pdf` (WordML), `.tex`/`.bib`/`.pdf` (LaTeX) o `.typ`/`.bib`/`.pdf` (Typst), con auditoría de rúbrica y verificación de citas en los tres motores. |
 | `./tareas materia <carpeta> "<Nombre>"` | Crea una nueva materia dentro de `materias/` (workspace local ignorado por Git). |
 | `./tareas tarea <materia> <código> "<Título>" [--grupal] [--formato TEMA]` | Inicializa una tarea con su estructura (`TAREA.md`, `enunciado/`, `capturas/`). |
-| `./tareas rubrica <tarea> [--importar docx]` | Visualiza o importa la rúbrica oficial en `TAREA.md`. |
+| `./tareas rubrica <tarea> [--importar archivo]` | Visualiza o importa la rúbrica oficial en `TAREA.md` desde `.docx` o `.pdf`. |
 | `./tareas esqueleto <tarea> [--palabras N]` | Genera secciones ponderadas por criterio en `generar_documento.py`. |
 | `./tareas generar <tarea> [--desde-md] [--motor docx\|latex\|typst] [--verificar-citas] [--sin-pdf]` | Compila `generar_documento.py` o `documento.md` en el motor elegido, ejecuta auditoría de rúbrica (y opcionalmente verificación real de citas) y exporta a `.pdf`. |
 | `./tareas comprobar <tarea> [--actualizar] [--verificar-citas]` | Audita el entregable (`.docx`, `.tex` o `.typ`) contra la rúbrica, frescura de artefactos y (opcionalmente) existencia real de DOIs/URLs/obras. |
@@ -193,7 +193,7 @@ Este repositorio parte de la base de [JosephBano/rubric-driven](https://github.c
 
 Sobre esa base, **Jorge Doicela** adaptó y amplió el proyecto a sus necesidades con las siguientes incorporaciones técnicas:
 
-- **Arquitectura de motores y sistema de temas (`motor_base.py`, `temas.py`, `formato_institucional.py`, `extractor_tema.py`):** protocolo `BaseDocumentEngine`, preset oficial refinado `apa7`, soporte para temas JSON (`themes/` y `themes/local/`), extracción automática de estilos desde archivos `.docx` (`./tareas temas --extraer`), vistas previas (`preview_tema.py`) y portadas con autoría individual, grupal o corporativa.
+- **Arquitectura de motores y sistema de temas (`motor_base.py`, `temas.py`, `formato_institucional.py`, `extractor_tema.py`):** protocolo `BaseDocumentEngine`, presets oficiales `apa7` y `paper`, soporte para temas JSON (`themes/` y `themes/local/`), extracción automática de estilos desde archivos `.docx` y `.pdf` (`./tareas temas --extraer`), vistas previas (`preview_tema.py`) y portadas con autoría individual, grupal o corporativa.
 - **Ingeniería OpenXML, ecuaciones OMML y componentes visuales (`omml.py`, `bloques.py`, `visual.py`, `fuentes_comunes.py`):** conversión LaTeX a Unicode y OMML vectorial compatible con Word y LibreOffice, bloques editoriales con parseo Markdown, índices automáticos (TOC), tablas con layout fijo (`APA 7` y `Grid`) y renderizadores de terminal/código a 300 DPI.
 - **Refactorización modular y empaquetado PEP 621 (`plantillas/`, `plantillas/cli/`, `pyproject.toml`, `Makefile`):** migración de `_plantillas/` a paquete Python instalable (`pip install -e .`), separación del CLI en submódulos, subcomandos `auditar` y `temas`, y auditoría estática ampliada para detectar fugas de LaTeX/Markdown y defectos visuales.
 - **Soporte multiplataforma, seguridad y ecosistema IA (`plataforma.py`, `setup.*`, `tareas.*`, `.githooks/`, `.agents/skills/`, `docs/`, `examples/`):** paridad Linux/macOS/Windows con CI en matriz Ubuntu/Windows, hook `pre-commit` contra fugas de secretos, exportación a Descargas opt-in, documentación técnica modular Docs-as-Code, skills especializadas para agentes IA y ampliación de la suite de pruebas (`tests/`).

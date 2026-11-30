@@ -18,7 +18,7 @@ El sistema incluye dos presets oficiales integrados (`apa7` y `paper`) y carga d
 
 ### Esquema de `theme.json`
 
-Un tema personalizado se crea manualmente (`./tareas temas --crear mi-tema --base apa7|paper --local`) o se extrae automáticamente desde cualquier plantilla `.docx` existente (`./tareas temas --extraer plantilla.docx --nombre mi-tema`):
+Un tema personalizado se crea manualmente (`./tareas temas --crear mi-tema --base apa7|paper --local`) o se extrae automáticamente desde cualquier plantilla `.docx` o `.pdf` existente (`./tareas temas --extraer plantilla.pdf --nombre mi-tema`):
 
 | Clave JSON | Tipo | Uso |
 |---|---|---|

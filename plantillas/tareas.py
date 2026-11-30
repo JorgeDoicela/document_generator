@@ -215,9 +215,9 @@ def main() -> None:
     p.add_argument("--estudiante", default=None, help="nombre del estudiante (para modalidad individual)")
     p.add_argument("--formato", "--tema", dest="formato", default=None, help="preset oficial (apa7, paper) o nombre/ruta de tema JSON en themes/ o themes/local/")
 
-    p = sub.add_parser("rubrica", help="muestra la rúbrica de TAREA.md o la importa de un .docx")
+    p = sub.add_parser("rubrica", help="muestra la rúbrica de TAREA.md o la importa de un .docx/.pdf")
     p.add_argument("tarea", help="carpeta de la tarea")
-    p.add_argument("--importar", metavar="DOCX", help="rúbrica del docente en .docx")
+    p.add_argument("--importar", metavar="ARCHIVO", help="rúbrica del docente en .docx o .pdf")
     p.add_argument("--forzar", action="store_true", help="sustituye los criterios que ya haya")
 
     p = sub.add_parser("esqueleto", help="escribe en generar_documento.py una sección por criterio")
@@ -273,9 +273,9 @@ def main() -> None:
     p.add_argument("estado", choices=ESTADOS)
     p.add_argument("--forzar", action="store_true", help="marca aunque la comprobación falle")
 
-    p = sub.add_parser("temas", help="lista temas, crea un molde, extrae desde .docx o genera vista previa")
+    p = sub.add_parser("temas", help="lista temas, crea un molde, extrae desde .docx/.pdf o genera vista previa")
     p.add_argument("--crear", metavar="NOMBRE", default=None, help="crea un molde theme.json personalizable")
-    p.add_argument("--extraer", metavar="DOCX", default=None, help="extrae automáticamente tipografía, márgenes, colores e imágenes desde un .docx")
+    p.add_argument("--extraer", metavar="ARCHIVO", default=None, help="extrae automáticamente tipografía, márgenes, colores e imágenes desde un .docx o .pdf")
     p.add_argument("--preview", metavar="TEMA", default=None, help="genera un documento de muestra (.docx/.pdf) para un tema o 'todos'")
     p.add_argument("--salida", "-o", default=None, help="ruta/carpeta de salida al usar --preview")
     p.add_argument("--citas", choices=["apa7", "ieee", "vancouver"], default=None, help="estilo de citación en la vista previa")

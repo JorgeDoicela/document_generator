@@ -355,7 +355,7 @@ class TestImportarSinEnv(unittest.TestCase):
         entorno = plataforma.entorno_utf8(RUBRIC_DRIVEN_ENV="/no/existe/.env")
         r = subprocess.run(
             [sys.executable, "-c", "from plantillas import apa_docx; print('ok')"],
-            cwd=RAIZ / "plantillas",
+            cwd=RAIZ,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -375,9 +375,12 @@ class TestModalidadIndividualYGrupal(unittest.TestCase):
         env_tmp = self.carpeta / ".env"
         env_tmp.write_text(ENV, encoding="utf-8")
         self._patch_env = mock.patch.object(config, "ARCHIVO_ENV", env_tmp)
+        self._patch_cfg = mock.patch.object(apa_docx, "_config", None)
         self._patch_env.start()
+        self._patch_cfg.start()
 
     def tearDown(self):
+        self._patch_cfg.stop()
         self._patch_env.stop()
         self.tmp.cleanup()
 
@@ -825,6 +828,90 @@ class TestModalidadIndividualYGrupal(unittest.TestCase):
             fuente_cuerpo=fnt,
         )
         self.assertEqual(img.size, (600, 240))
+
+
+class TestCitasCompuestasYRubricaPDF(unittest.TestCase):
+    def test_citas_narrativas_y_parenteticas_con_apellidos_compuestos(self):
+        texto = (
+            "Según Russell y Norvig (2021), la inferencia es clave. "
+            "Como expone Joyanes Aguilar (2020), el algoritmo debe terminar. "
+            "Otros trabajos recientes (Fonseca Yerena et al., 2016; De la Cruz, 2022) confirman el enfoque."
+        )
+        citas = list(comp._citas(texto))
+        self.assertIn(("Russell", "2021"), citas)
+        self.assertIn(("Joyanes Aguilar", "2020"), citas)
+        self.assertIn(("Fonseca Yerena", "2016"), citas)
+        self.assertIn(("De la Cruz", "2022"), citas)
+
+        refs = [
+            "Russell, S. y Norvig, P. (2021). Artificial Intelligence. Pearson.",
+            "Joyanes Aguilar, L. (2020). Fundamentos de programación. McGraw-Hill.",
+            "Fonseca Yerena, M. S. et al. (2016). Comunicación profesional. Pearson.",
+            "De la Cruz, M. (2022). Sistemas expertos. Alfaomega.",
+        ]
+        for ap, an in citas:
+            self.assertTrue(
+                any(comp._coincide(ap, an, r) for r in refs),
+                f"No coincidió la cita ({ap}, {an}) con ninguna referencia",
+            )
+
+    def test_importar_rubrica_pdf_multipage_y_continuacion(self):
+        import pymupdf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta_pdf = Path(tmp) / "rubrica_docente.pdf"
+            pdf = pymupdf.open()
+
+            def _dibujar_tabla(page, y0: float, filas: list[list[str]], anchos: list[float]) -> None:
+                shape = page.new_shape()
+                y = y0
+                row_h = 34.0
+                for fila in filas:
+                    x = 50.0
+                    for txt, w in zip(fila, anchos):
+                        rect = pymupdf.Rect(x, y, x + w, y + row_h)
+                        shape.draw_rect(rect)
+                        if txt:
+                            page.insert_text((x + 6, y + 20), txt, fontsize=10, fontname="helv")
+                        x += w
+                    y += row_h
+                shape.finish(color=(0, 0, 0), width=0.8)
+                shape.commit()
+
+            anchos = [210.0, 200.0, 90.0]
+            p1 = pdf.new_page(width=595.0, height=842.0)
+            _dibujar_tabla(
+                p1,
+                100.0,
+                [
+                    ["Criterios de Evaluacion", "Excelente (20-16)", "Puntaje Total"],
+                    ["Logica Proposicional", "Reglas y tablas completas", "/20"],
+                    ["Logica de Primer Orden", "Predicados y axiomas FOL", "/20"],
+                ],
+                anchos,
+            )
+            p2 = pdf.new_page(width=595.0, height=842.0)
+            _dibujar_tabla(
+                p2,
+                80.0,
+                [
+                    ["", "continuacion de descripcion", ""],
+                    ["Presentacion General", "Estructura y citas APA 7", "/20"],
+                ],
+                anchos,
+            )
+            pdf.save(str(ruta_pdf))
+            pdf.close()
+
+            criterios = rub.importar(ruta_pdf)
+            self.assertEqual(len(criterios), 3)
+            self.assertEqual([c.id for c in criterios], ["C1", "C2", "C3"])
+            self.assertEqual(criterios[0].texto, "Logica Proposicional")
+            self.assertEqual(criterios[2].texto, "Presentacion General")
+            self.assertEqual([c.puntaje for c in criterios], [20.0, 20.0, 20.0])
+
+        with self.assertRaises(ValueError):
+            rub.importar("rubrica.txt")
 
 
 if __name__ == "__main__":

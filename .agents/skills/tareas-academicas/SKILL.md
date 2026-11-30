@@ -82,7 +82,7 @@ Para agilizar el flujo de trabajo sin fricción manual:
      * Individual: `nombre_apellido_<actividad>_<numero>.pdf` (ej. `ana_perez_tarea_practica_2.pdf`).
      * Grupal: `grupo_<numero>_<actividad>_<numero>.pdf` (ej. `grupo_1_clase_practica_3.pdf`, `grupo_1_tarea_practica_3.pdf`).
    - Al compilar el PDF final de la tarea (`tareas generar` o `tareas pdf`), si el usuario habilitó `COPIAR_PDF_DESCARGAS=true` en su `.env` local (opt-in, `false` por defecto), el motor documental copia exclusivamente el archivo `.pdf` final a la raíz de Descargas (sin archivos `.docx` ni duplicados por mayúsculas/minúsculas).
-   - Si el docente entrega un `.docx` con identidad visual propia que aún no existe en `themes/local/`, extraer el tema con `./tareas temas --extraer enunciado/<archivo>.docx --nombre <slug>` antes de compilar.
+   - Si el docente entrega un `.docx` o `.pdf` con identidad visual propia que aún no existe en `themes/local/`, extraer el tema con `./tareas temas --extraer enunciado/<archivo>.(docx|pdf) --nombre <slug>` antes de compilar.
 5. **Protocolo de Limpieza Post-Entrega (Solo al terminar):**
    Únicamente tras la confirmación explícita del estudiante de que la tarea ha sido entregada en la plataforma académica:
    - Limpiar de `~/Descargas/` los archivos fuente descargados (PDFs y DOCX de docentes o compañeros) que ya están preservados en el repositorio (`enunciado/` e `insumos/`).

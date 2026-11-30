@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Extractor automático de temas documentales desde archivos .docx de referencia.
+"""Extractor automático de temas documentales desde archivos .docx o .pdf de referencia.
 
-Inspecciona el OpenXML de cualquier documento Word (plantilla universitaria, guía
-docente o informe corporativo) para inferir márgenes, tipografía, interlineado,
-paleta cromática, estilo de tablas e imágenes embebidas (membrete de encabezado,
-logo de portada y banner inferior), generando un archivo `theme.json` reutilizable
-por `MotorInstitucional` y `temas.cargar_tema()`.
+Inspecciona el OpenXML de documentos Word (.docx) o la geometría, tipografía,
+trazos vectoriales e imágenes de documentos PDF (.pdf) para inferir tamaño de
+página, márgenes, tipografía, interlineado, paleta cromática, estilo de tablas
+e imágenes embebidas (membrete de encabezado, logo de portada y banner inferior),
+generando un archivo `theme.json` reutilizable por `MotorInstitucional` y
+`temas.cargar_tema()`.
 """
 from __future__ import annotations
 
@@ -435,4 +436,658 @@ def extraer_tema_desde_docx(
         tema=tema_cargado,
         imagenes_extraidas=imagenes_extraidas,
         detalles=detalles,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Extracción desde PDF (PyMuPDF)
+# ---------------------------------------------------------------------------
+
+_MAPA_FUENTES_PDF: dict[str, str] = {
+    "arial": "Arial",
+    "arialmt": "Arial",
+    "helvetica": "Arial",
+    "helveticaneue": "Arial",
+    "nimbus sans": "Arial",
+    "nimbussans": "Arial",
+    "liberationsans": "Arial",
+    "timesnewroman": "Times New Roman",
+    "timesnewromanps": "Times New Roman",
+    "timesnewromanpsmt": "Times New Roman",
+    "times": "Times New Roman",
+    "timesroman": "Times New Roman",
+    "liberationserif": "Times New Roman",
+    "nimbusroman": "Times New Roman",
+    "calibri": "Calibri",
+    "cambria": "Cambria",
+    "georgia": "Georgia",
+    "garamond": "Garamond",
+    "ebgaramond": "Garamond",
+    "verdana": "Verdana",
+    "tahoma": "Tahoma",
+    "segoeui": "Segoe UI",
+    "trebuchetms": "Trebuchet MS",
+    "palatino": "Palatino Linotype",
+    "palatinolinotype": "Palatino Linotype",
+    "bookantiqua": "Book Antiqua",
+    "courier": "Courier New",
+    "couriernew": "Courier New",
+    "couriernewps": "Courier New",
+    "couriernewpsmt": "Courier New",
+    "consolas": "Consolas",
+    "dejavusans": "DejaVu Sans",
+    "dejavuserif": "DejaVu Serif",
+    "xcharter": "Georgia",
+    "charter": "Georgia",
+    "cmr": "Times New Roman",
+    "cmbx": "Times New Roman",
+    "cmti": "Times New Roman",
+    "lmroman": "Times New Roman",
+}
+
+_SUFIJOS_FUENTE_RE = re.compile(
+    r"(?:[-_,]?(?:bold|italic|oblique|regular|roman|medium|light|semibold|demibold|"
+    r"extrabold|black|thin|condensed|narrow|book|mt|psmt|ps|std|pro|lt|ot))+",
+    re.IGNORECASE,
+)
+
+
+def _normalizar_nombre_fuente_pdf(nombre_raw: str) -> str:
+    """Normaliza nombres PostScript/subset de PDF (p. ej. 'ABCDEE+Arial-BoldMT' -> 'Arial')."""
+    if not nombre_raw:
+        return "Arial"
+    limpio = re.sub(r"^[A-Z]{6}\+", "", nombre_raw.strip())
+    base = limpio.split(",")[0].strip()
+    clave_exacta = re.sub(r"[^a-z0-9]", "", base.lower())
+    if clave_exacta in _MAPA_FUENTES_PDF:
+        return _MAPA_FUENTES_PDF[clave_exacta]
+
+    sin_sufijo = _SUFIJOS_FUENTE_RE.sub("", base).strip(" -_")
+    clave_limpia = re.sub(r"[^a-z0-9]", "", sin_sufijo.lower())
+    # Quitar dígitos finales de fuentes TeX como CMR10 / LMRoman10
+    clave_sin_dig = re.sub(r"\d+$", "", clave_limpia)
+    if clave_limpia in _MAPA_FUENTES_PDF:
+        return _MAPA_FUENTES_PDF[clave_limpia]
+    if clave_sin_dig in _MAPA_FUENTES_PDF:
+        return _MAPA_FUENTES_PDF[clave_sin_dig]
+
+    if sin_sufijo:
+        # Separar CamelCase razonable (ej. 'OpenSans' -> 'Open Sans')
+        espaciado = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", sin_sufijo).strip()
+        return espaciado or "Arial"
+    return "Arial"
+
+
+def _color_dominante_acento_en_imagenes(rutas_imagenes: List[Path]) -> Optional[str]:
+    """Muestrea píxeles saturados de activos gráficos extraídos para inferir el color de marca."""
+    try:
+        from PIL import Image
+    except Exception:
+        return None
+
+    buckets: Counter[Tuple[int, int, int]] = Counter()
+    sumas: dict[Tuple[int, int, int], List[int]] = {}
+    for ruta in rutas_imagenes:
+        if not ruta.is_file():
+            continue
+        try:
+            with Image.open(ruta) as img:
+                rgba = img.convert("RGBA")
+                rgba.thumbnail((160, 160))
+                for r, g, b, a in rgba.getdata():
+                    if a < 180:
+                        continue
+                    # Excluir blancos, negros y grises neutros
+                    mx, mn = max(r, g, b), min(r, g, b)
+                    if mx < 45 or mn > 215 or (mx - mn) < 40:
+                        continue
+                    bucket = (r // 16, g // 16, b // 16)
+                    buckets[bucket] += 1
+                    acc = sumas.setdefault(bucket, [0, 0, 0])
+                    acc[0] += r
+                    acc[1] += g
+                    acc[2] += b
+        except Exception:
+            continue
+
+    if not buckets:
+        return None
+    top_bucket, count = buckets.most_common(1)[0]
+    if count < 12:
+        return None
+    sr, sg, sb = sumas[top_bucket]
+    return f"#{sr // count:02X}{sg // count:02X}{sb // count:02X}"
+
+
+def _redondear_medio_pt(valor: float) -> float:
+    return round(valor * 2.0) / 2.0
+
+
+def _detectar_estilo_tabla_pdf(paginas_muestra: List[Any], estilo_portada: str) -> str:
+    """Infiere 'grid' vs 'apa' inspeccionando las líneas vectoriales dentro de tablas detectadas."""
+    tablas_encontradas = 0
+    con_verticales = 0
+    for page in paginas_muestra:
+        try:
+            finder = page.find_tables()
+            tablas = list(finder.tables) if finder else []
+        except Exception:
+            tablas = []
+        if not tablas:
+            continue
+        drawings = page.get_drawings()
+        for tbl in tablas:
+            tablas_encontradas += 1
+            tx0, ty0, tx1, ty1 = tbl.bbox
+            v_lines = 0
+            for d in drawings:
+                rect = d.get("rect")
+                if rect is None:
+                    continue
+                if rect.x1 < tx0 - 4 or rect.x0 > tx1 + 4 or rect.y1 < ty0 - 4 or rect.y0 > ty1 + 4:
+                    continue
+                for item in d.get("items", ()):
+                    op = item[0]
+                    if op == "l":
+                        p1, p2 = item[1], item[2]
+                        if abs(p1.x - p2.x) <= 1.5 and abs(p1.y - p2.y) >= 12.0:
+                            v_lines += 1
+                    elif op == "re":
+                        r = item[1]
+                        if r.height >= 12.0 and r.width >= 12.0 and d.get("color") is not None:
+                            v_lines += 2
+                        elif r.width <= 2.5 and r.height >= 12.0:
+                            v_lines += 1
+            if v_lines >= 2:
+                con_verticales += 1
+
+    if tablas_encontradas > 0:
+        return "grid" if con_verticales > 0 else "apa"
+    return "apa" if estilo_portada == "articulo" else "grid"
+
+
+_COLORES_HIPERVINCULO = {"#0000FF", "#0000EE", "#0563C1", "#1155CC"}
+
+
+def _es_color_hipervinculo(hex_color: str) -> bool:
+    return hex_color.upper() in _COLORES_HIPERVINCULO
+
+
+def _es_texto_numero_pagina(texto: str) -> bool:
+    limpio = texto.strip()
+    if not limpio:
+        return True
+    if limpio.isdigit():
+        return True
+    return bool(re.fullmatch(r"(?:p[aá]g(?:ina)?\.?\s*)?\d+(?:\s*(?:de|/)\s*\d+)?", limpio, re.IGNORECASE))
+
+
+def extraer_tema_desde_pdf(
+    ruta_pdf: Path | str,
+    nombre: Optional[str] = None,
+    *,
+    destino: Optional[Path] = None,
+    privado: bool = True,
+) -> ResultadoExtraccion:
+    """Analiza un archivo .pdf con PyMuPDF y genera un tema reusable (`theme.json` + imágenes)."""
+    archivo = Path(ruta_pdf).resolve()
+    if not archivo.is_file():
+        raise FileNotFoundError(f"No existe el archivo .pdf: {archivo}")
+
+    try:
+        import pymupdf  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise RuntimeError(
+            "Para extraer temas desde PDF se requiere PyMuPDF. Instálalo con: pip install pymupdf"
+        ) from exc
+
+    # Limpiar doble extensión común como "archivo.docx.pdf"
+    stem_limpio = archivo.stem
+    if stem_limpio.lower().endswith(".docx"):
+        stem_limpio = stem_limpio[:-5]
+    slug_base = nombre or stem_limpio
+    slug = re.sub(r"[^a-z0-9_-]+", "-", slug_base.strip().lower()).strip("-") or "tema-extraido"
+
+    if destino is None:
+        base_dir = temas.DIR_TEMAS_LOCALES if privado else temas.DIR_TEMAS
+        carpeta_tema = base_dir / slug
+    else:
+        carpeta_tema = Path(destino)
+    carpeta_tema.mkdir(parents=True, exist_ok=True)
+
+    detalles: List[str] = []
+    imagenes_extraidas: List[Path] = []
+
+    with pymupdf.open(str(archivo)) as doc:
+        if len(doc) == 0:
+            raise ValueError(f"El archivo PDF no contiene páginas: {archivo}")
+
+        p0 = doc[0]
+        w_pt, h_pt = float(p0.rect.width), float(p0.rect.height)
+        ancho_pagina = round(w_pt / 72.0, 2)
+        alto_pagina = round(h_pt / 72.0, 2)
+        if not (5.0 <= ancho_pagina <= 17.0):
+            ancho_pagina = 8.5
+        if not (5.0 <= alto_pagina <= 22.0):
+            alto_pagina = 11.0
+
+        # Muestrear hasta 10 páginas representativas (siempre incluye pág. 1 e interiores)
+        num_pags = len(doc)
+        if num_pags <= 10:
+            indices_muestra = list(range(num_pags))
+        else:
+            paso = max(1, (num_pags - 1) // 9)
+            indices_muestra = [0] + list(range(1, num_pags, paso))[:9]
+        paginas_muestra = [doc[i] for i in indices_muestra]
+
+        # 1. Análisis de tipografía, colores, márgenes e interlineado
+        fuentes_cuerpo: Counter[str] = Counter()
+        tams_cuerpo: Counter[float] = Counter()
+        colores_acento_texto: Counter[str] = Counter()
+        colores_acento_vector: Counter[str] = Counter()
+        colores_texto_oscuro: Counter[str] = Counter()
+        tams_headings: List[float] = []
+        headings_centrados = 0
+        headings_totales = 0
+        sangria_detectada = False
+        ratios_interlineado: List[float] = []
+
+        xs0_cuerpo: List[float] = []
+        xs1_cuerpo: List[float] = []
+        ys0_cuerpo: List[float] = []
+        ys1_cuerpo: List[float] = []
+        headers_txt: Counter[str] = Counter()
+        footers_txt: Counter[str] = Counter()
+
+        chars_cuerpo_p1 = 0
+        bloques_largos_p1 = 0
+
+        for idx_lista, page in enumerate(paginas_muestra):
+            idx_pag = indices_muestra[idx_lista]
+            pw, ph = float(page.rect.width), float(page.rect.height)
+            es_interior = idx_pag > 0 or num_pags == 1
+
+            # Trazos/rellenos vectoriales para color acento
+            for d in page.get_drawings():
+                for clave_col in ("fill", "color"):
+                    col_vec = d.get(clave_col)
+                    if col_vec and len(col_vec) == 3:
+                        hx = "#{:02X}{:02X}{:02X}".format(
+                            int(round(col_vec[0] * 255)),
+                            int(round(col_vec[1] * 255)),
+                            int(round(col_vec[2] * 255)),
+                        )
+                        if _es_color_acento(hx):
+                            colores_acento_vector[hx] += 1
+
+            info_txt = page.get_text("dict")
+            for bloque in info_txt.get("blocks", []):
+                if bloque.get("type") != 0:
+                    continue
+                lineas = bloque.get("lines", [])
+                if not lineas:
+                    continue
+                bx0, by0, bx1, by1 = bloque["bbox"]
+                texto_bloque = " ".join(
+                    s.get("text", "").strip()
+                    for ln in lineas
+                    for s in ln.get("spans", [])
+                    if s.get("text", "").strip()
+                ).strip()
+                if not texto_bloque:
+                    continue
+
+                # Detectar texto en zonas de encabezado y pie de página
+                if by1 < ph * 0.085:
+                    if es_interior and not _es_texto_numero_pagina(texto_bloque):
+                        headers_txt[texto_bloque[:120]] += 1
+                    continue
+                if by0 > ph * 0.915:
+                    if es_interior and not _es_texto_numero_pagina(texto_bloque):
+                        footers_txt[texto_bloque[:120]] += 1
+                    continue
+
+                # Contar densidad de cuerpo en pág. 1 para inferir portada vs artículo
+                if idx_pag == 0:
+                    tam_max_b = max(
+                        (float(s.get("size", 0.0)) for ln in lineas for s in ln.get("spans", [])),
+                        default=0.0,
+                    )
+                    if 8.0 <= tam_max_b <= 13.0 and len(texto_bloque) >= 40:
+                        chars_cuerpo_p1 += len(texto_bloque)
+                        if len(texto_bloque) >= 120:
+                            bloques_largos_p1 += 1
+
+                # Recopilar márgenes en páginas interiores
+                if es_interior and len(texto_bloque) >= 20:
+                    xs0_cuerpo.append(bx0)
+                    xs1_cuerpo.append(bx1)
+                    ys0_cuerpo.append(by0)
+                    ys1_cuerpo.append(by1)
+
+                # Detectar sangría de primera línea en párrafos multi-línea
+                if es_interior and len(lineas) >= 3:
+                    x_primera = lineas[0]["bbox"][0]
+                    x_resto = [ln["bbox"][0] for ln in lineas[1:]]
+                    x_base = min(x_resto)
+                    if 18.0 <= (x_primera - x_base) <= 50.0 and (max(x_resto) - x_base) <= 4.0:
+                        sangria_detectada = True
+
+                # Muestrear spans para tipografía, colores y encabezados
+                prev_y0: Optional[float] = None
+                prev_size: Optional[float] = None
+                for ln in lineas:
+                    spans = [s for s in ln.get("spans", []) if s.get("text", "").strip()]
+                    if not spans:
+                        continue
+                    ln_y0 = float(ln["bbox"][1])
+                    ln_sizes = [float(s.get("size", 11.0)) for s in spans]
+                    ln_size_dom = _redondear_medio_pt(max(set(ln_sizes), key=ln_sizes.count))
+                    if (
+                        es_interior
+                        and prev_y0 is not None
+                        and prev_size is not None
+                        and abs(ln_size_dom - prev_size) <= 0.5
+                        and 8.5 <= ln_size_dom <= 13.5
+                    ):
+                        dy = ln_y0 - prev_y0
+                        if ln_size_dom * 1.0 <= dy <= ln_size_dom * 2.8:
+                            # Factor de interlineado Word: 1.0x ~= 1.10 * font_size
+                            ratios_interlineado.append(dy / (ln_size_dom * 1.10))
+                    prev_y0 = ln_y0
+                    prev_size = ln_size_dom
+
+                    for s in spans:
+                        txt = s.get("text", "").strip()
+                        if not txt:
+                            continue
+                        peso = min(len(txt), 80)
+                        tam = _redondear_medio_pt(float(s.get("size", 11.0)))
+                        f_norm = _normalizar_nombre_fuente_pdf(str(s.get("font", "")))
+                        flags = int(s.get("flags", 0))
+                        es_bold = bool(flags & 16) or ("bold" in str(s.get("font", "")).lower())
+                        col_int = int(s.get("color", 0))
+                        col_hex = f"#{col_int:06X}"
+
+                        if 8.0 <= tam <= 13.5:
+                            fuentes_cuerpo[f_norm] += peso
+                            tams_cuerpo[tam] += peso
+                        elif not fuentes_cuerpo:
+                            fuentes_cuerpo[f_norm] += peso
+
+                        if _es_color_acento(col_hex):
+                            es_titulo_span = es_bold or tam >= 13.0
+                            es_enlace_txt = txt.lower().startswith(("http://", "https://", "www.")) or "@" in txt
+                            # Ignorar colores estándar de hipervínculo salvo que sea un título real
+                            if not (es_enlace_txt or (_es_color_hipervinculo(col_hex) and not es_titulo_span)):
+                                boost = 5 if (es_titulo_span or idx_pag == 0) else 1
+                                colores_acento_texto[col_hex] += boost
+                        else:
+                            r_c, g_c, b_c = (col_int >> 16) & 255, (col_int >> 8) & 255, col_int & 255
+                            if max(r_c, g_c, b_c) <= 85:
+                                colores_texto_oscuro[col_hex] += peso
+
+                    # Detección de encabezados (líneas cortas con tamaño mayor o negrita destacada)
+                    if es_interior and len(lineas) <= 2 and len(texto_bloque) <= 100:
+                        if ln_size_dom >= 12.0 and any(
+                            bool(int(s.get("flags", 0)) & 16) or ("bold" in str(s.get("font", "")).lower())
+                            for s in spans
+                        ):
+                            tams_headings.append(ln_size_dom)
+                            headings_totales += 1
+                            cx = (ln["bbox"][0] + ln["bbox"][2]) / 2.0
+                            if abs(cx - pw / 2.0) <= 24.0:
+                                headings_centrados += 1
+
+        # Consolidar márgenes
+        if xs0_cuerpo and xs1_cuerpo and ys0_cuerpo and ys1_cuerpo:
+            margen_izq = round(max(0.4, min(2.0, min(xs0_cuerpo) / 72.0)), 2)
+            margen_der = round(max(0.4, min(2.0, (w_pt - max(xs1_cuerpo)) / 72.0)), 2)
+            margen_sup = round(max(0.4, min(2.0, min(ys0_cuerpo) / 72.0)), 2)
+            margen_inf = round(max(0.4, min(2.0, (h_pt - max(ys1_cuerpo)) / 72.0)), 2)
+        else:
+            margen_sup, margen_inf, margen_izq, margen_der = 0.85, 0.85, 1.0, 1.0
+
+        detalles.append(
+            f"Página: {ancho_pagina}\" × {alto_pagina}\" | "
+            f"Márgenes: sup={margen_sup}\", inf={margen_inf}\", izq={margen_izq}\", der={margen_der}\""
+        )
+
+        # Consolidar tipografía e interlineado
+        fuente = fuentes_cuerpo.most_common(1)[0][0] if fuentes_cuerpo else "Arial"
+        tam_cuerpo = tams_cuerpo.most_common(1)[0][0] if tams_cuerpo else 11.0
+        if ratios_interlineado:
+            ratios_ord = sorted(ratios_interlineado)
+            mediana_ls = ratios_ord[len(ratios_ord) // 2]
+            interlineado = round(max(1.0, min(2.2, mediana_ls)), 2)
+        else:
+            interlineado = 1.15
+        espacio_despues = 0.0 if interlineado >= 1.85 else 6.0
+        detalles.append(f"Tipografía cuerpo: {fuente} {tam_cuerpo} pt (interlineado {interlineado})")
+
+        # Tamaños de encabezados
+        tams_h_distintos = sorted({t for t in tams_headings if t > tam_cuerpo}, reverse=True)
+        tam_h1 = tams_h_distintos[0] if len(tams_h_distintos) >= 1 else max(tam_cuerpo + 2.0, 12.0)
+        tam_h2 = tams_h_distintos[1] if len(tams_h_distintos) >= 2 else max(tam_cuerpo + 0.5, 11.0)
+        tam_h3 = tams_h_distintos[2] if len(tams_h_distintos) >= 3 else tam_cuerpo
+        h1_centrado = headings_totales > 0 and (headings_centrados / headings_totales) >= 0.6
+
+        # 2. Inferir estilo de portada (portada aparte vs artículo directo en pág. 1)
+        if num_pags == 1:
+            estilo_portada = "articulo" if chars_cuerpo_p1 >= 400 else "portada"
+        else:
+            estilo_portada = "articulo" if (chars_cuerpo_p1 >= 550 and bloques_largos_p1 >= 2) else "portada"
+        detalles.append(f"Estilo de portada inferido: {estilo_portada}")
+
+        # 3. Estilo de tablas
+        estilo_tabla = _detectar_estilo_tabla_pdf(paginas_muestra, estilo_portada)
+        detalles.append(f"Estilo de tabla inferido: {estilo_tabla}")
+
+        # 4. Extracción inteligente de imágenes por recurrencia y zona
+        # Agrupar instancias por xref: {xref: [(idx_pag, rect, ext, width, height)]}
+        instancias_img: dict[int, List[Tuple[int, Any]]] = {}
+        meta_img: dict[int, dict[str, Any]] = {}
+        for idx_lista, page in enumerate(paginas_muestra):
+            idx_pag = indices_muestra[idx_lista]
+            for img_info in page.get_images(full=True):
+                xref = int(img_info[0])
+                rects = page.get_image_rects(xref)
+                if not rects:
+                    continue
+                if xref not in meta_img:
+                    try:
+                        extr = doc.extract_image(xref)
+                    except Exception:
+                        continue
+                    if not extr or extr.get("width", 0) < 8 or extr.get("height", 0) < 8:
+                        continue
+                    meta_img[xref] = extr
+                for r in rects:
+                    if r.width < 5.0 or r.height < 5.0:
+                        continue
+                    instancias_img.setdefault(xref, []).append((idx_pag, r))
+
+        min_reps = 2 if len(paginas_muestra) >= 2 else 1
+        header_rects: List[Tuple[int, Any]] = []
+        footer_rects: List[Tuple[int, Any]] = []
+        portada_imgs: List[Tuple[int, Any]] = []
+
+        for xref, occs in instancias_img.items():
+            pags_unicas = {p_idx for p_idx, _ in occs}
+            rect_rep = occs[0][1]
+            yc = (rect_rep.y0 + rect_rep.y1) / 2.0
+            es_recurrente = len(pags_unicas) >= min_reps
+
+            if es_recurrente and yc < h_pt * 0.15:
+                header_rects.append((xref, rect_rep))
+            elif (es_recurrente or (0 in pags_unicas and estilo_portada == "portada")) and yc > h_pt * 0.85:
+                if rect_rep.width >= 72.0:
+                    footer_rects.append((xref, rect_rep))
+            elif 0 in pags_unicas and len(pags_unicas) == 1 and estilo_portada == "portada":
+                portada_imgs.append((xref, rect_rep))
+
+        imagen_encabezado: Optional[str] = None
+        banner_inferior: Optional[str] = None
+        logo_portada: Optional[str] = None
+
+        # 4a. Encabezado visual (imagen única o clúster compuesto renderizado a 300 DPI)
+        if len(header_rects) == 1:
+            xref_h, _ = header_rects[0]
+            extr = meta_img[xref_h]
+            ext = "." + str(extr.get("ext", "png")).lower().replace("jpeg", "jpg")
+            dest_img = carpeta_tema / f"header{ext}"
+            dest_img.write_bytes(extr["image"])
+            imagen_encabezado = dest_img.name
+            imagenes_extraidas.append(dest_img)
+            detalles.append(f"Imagen de encabezado extraída: {dest_img.name}")
+        elif len(header_rects) >= 2:
+            ux0 = min(r.x0 for _, r in header_rects)
+            uy0 = min(r.y0 for _, r in header_rects)
+            ux1 = max(r.x1 for _, r in header_rects)
+            uy1 = max(r.y1 for _, r in header_rects)
+            clip = pymupdf.Rect(max(0.0, ux0 - 2.0), max(0.0, uy0 - 2.0), min(w_pt, ux1 + 2.0), min(h_pt, uy1 + 2.0))
+            pix = p0.get_pixmap(clip=clip, dpi=300)
+            dest_img = carpeta_tema / "header.png"
+            pix.save(str(dest_img))
+            imagen_encabezado = dest_img.name
+            imagenes_extraidas.append(dest_img)
+            detalles.append(
+                f"Imagen de encabezado compuesta extraída ({len(header_rects)} elementos): {dest_img.name}"
+            )
+
+        # 4b. Banner inferior / pie gráfico
+        if len(footer_rects) == 1:
+            xref_f, _ = footer_rects[0]
+            extr = meta_img[xref_f]
+            ext = "." + str(extr.get("ext", "png")).lower().replace("jpeg", "jpg")
+            dest_img = carpeta_tema / f"banner_inferior{ext}"
+            dest_img.write_bytes(extr["image"])
+            banner_inferior = dest_img.name
+            imagenes_extraidas.append(dest_img)
+            detalles.append(f"Banner inferior extraído: {dest_img.name}")
+        elif len(footer_rects) >= 2:
+            ux0 = min(r.x0 for _, r in footer_rects)
+            uy0 = min(r.y0 for _, r in footer_rects)
+            ux1 = max(r.x1 for _, r in footer_rects)
+            uy1 = max(r.y1 for _, r in footer_rects)
+            clip = pymupdf.Rect(max(0.0, ux0 - 2.0), max(0.0, uy0 - 2.0), min(w_pt, ux1 + 2.0), min(h_pt, uy1 + 2.0))
+            pix = p0.get_pixmap(clip=clip, dpi=300)
+            dest_img = carpeta_tema / "banner_inferior.png"
+            pix.save(str(dest_img))
+            banner_inferior = dest_img.name
+            imagenes_extraidas.append(dest_img)
+            detalles.append(
+                f"Banner inferior compuesto extraído ({len(footer_rects)} elementos): {dest_img.name}"
+            )
+
+        # 4c. Logo de portada (solo zona superior/media-alta con proporción de logo, no títulos anchos)
+        candidatos_logo = []
+        for xref_p, r_p in portada_imgs:
+            yc = (r_p.y0 + r_p.y1) / 2.0
+            ratio = (r_p.width / r_p.height) if r_p.height > 0 else 99.0
+            if yc < h_pt * 0.45 and 0.4 <= ratio <= 2.8 and r_p.width >= 36.0:
+                candidatos_logo.append((yc, xref_p))
+        if candidatos_logo:
+            candidatos_logo.sort()
+            _, xref_l = candidatos_logo[0]
+            extr = meta_img[xref_l]
+            ext = "." + str(extr.get("ext", "png")).lower().replace("jpeg", "jpg")
+            dest_img = carpeta_tema / f"logo_portada{ext}"
+            dest_img.write_bytes(extr["image"])
+            logo_portada = dest_img.name
+            imagenes_extraidas.append(dest_img)
+            detalles.append(f"Logo de portada extraído: {dest_img.name}")
+
+        # 5. Encabezado y pie textual (si no hay imagen; exigir repetición si hay >= 3 páginas)
+        min_reps_txt = 2 if len(paginas_muestra) >= 3 else 1
+        encabezado_texto = ""
+        if not imagen_encabezado and headers_txt:
+            cand_hdr, cnt_hdr = headers_txt.most_common(1)[0]
+            if cnt_hdr >= min_reps_txt:
+                encabezado_texto = cand_hdr
+        pie_texto = ""
+        if not banner_inferior and footers_txt:
+            cand_ftr, cnt_ftr = footers_txt.most_common(1)[0]
+            if cnt_ftr >= min_reps_txt:
+                pie_texto = cand_ftr
+
+        # 6. Color primario (cascada: texto acento -> vectores -> activos gráficos -> fallback)
+        if colores_acento_texto:
+            color_primario = colores_acento_texto.most_common(1)[0][0]
+            origen_color = "texto"
+        elif colores_acento_vector:
+            color_primario = colores_acento_vector.most_common(1)[0][0]
+            origen_color = "vectores"
+        else:
+            color_img = _color_dominante_acento_en_imagenes(imagenes_extraidas)
+            if color_img:
+                color_primario = color_img
+                origen_color = "identidad gráfica"
+            else:
+                color_primario = "#111827" if estilo_portada == "articulo" else "#1B365D"
+                origen_color = "defecto"
+        detalles.append(f"Color primario detectado ({origen_color}): {color_primario}")
+
+        color_texto = colores_texto_oscuro.most_common(1)[0][0] if colores_texto_oscuro else "#141414"
+
+    # 7. Escribir theme.json y cargar como TemaDocumental validado
+    datos_json = {
+        "nombre": slug,
+        "hereda": "paper" if estilo_portada == "articulo" else "apa7",
+        "descripcion": f"Tema extraído automáticamente desde {archivo.name}.",
+        "fuente": fuente,
+        "tamano_cuerpo": tam_cuerpo,
+        "tamano_h1": tam_h1,
+        "tamano_h2": tam_h2,
+        "tamano_h3": tam_h3,
+        "interlineado": interlineado,
+        "espacio_despues": espacio_despues,
+        "sangria_primera_linea": sangria_detectada,
+        "h1_centrado": h1_centrado,
+        "margen_sup": margen_sup,
+        "margen_inf": margen_inf,
+        "margen_izq": margen_izq,
+        "margen_der": margen_der,
+        "ancho_pagina": ancho_pagina,
+        "alto_pagina": alto_pagina,
+        "estilo_portada": estilo_portada,
+        "color_primario": color_primario,
+        "color_texto": color_texto,
+        "color_secundario": "#69737D",
+        "estilo_tabla": estilo_tabla,
+        "encabezado_texto": encabezado_texto,
+        "pie_texto": pie_texto,
+        "logo_portada": logo_portada,
+        "banner_inferior": banner_inferior,
+        "imagen_encabezado": imagen_encabezado,
+    }
+    ruta_json = carpeta_tema / "theme.json"
+    ruta_json.write_text(json.dumps(datos_json, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tema_cargado = temas.cargar_tema(ruta_json)
+
+    return ResultadoExtraccion(
+        ruta_json=ruta_json,
+        tema=tema_cargado,
+        imagenes_extraidas=imagenes_extraidas,
+        detalles=detalles,
+    )
+
+
+def extraer_tema(
+    ruta_archivo: Path | str,
+    nombre: Optional[str] = None,
+    *,
+    destino: Optional[Path] = None,
+    privado: bool = True,
+) -> ResultadoExtraccion:
+    """Extrae un tema documental desde un archivo .docx o .pdf detectando el formato automáticamente."""
+    archivo = Path(ruta_archivo)
+    ext = archivo.suffix.lower()
+    if ext == ".docx":
+        return extraer_tema_desde_docx(archivo, nombre=nombre, destino=destino, privado=privado)
+    if ext == ".pdf":
+        return extraer_tema_desde_pdf(archivo, nombre=nombre, destino=destino, privado=privado)
+    raise ValueError(
+        f"Formato no soportado para extracción de tema: {archivo.suffix or '(sin extensión)'}. "
+        "Usa un archivo .docx o .pdf."
     )

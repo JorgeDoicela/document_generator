@@ -437,6 +437,131 @@ class TestExtractorTema(unittest.TestCase):
             self.assertEqual(res.tema.pie_texto, "Documento Confidencial")
             self.assertEqual(res.tema.interlineado, 1.5)
 
+    def test_normalizar_nombre_fuente_pdf(self):
+        norm = extractor_tema._normalizar_nombre_fuente_pdf
+        self.assertEqual(norm("ABCDEE+Arial-BoldMT"), "Arial")
+        self.assertEqual(norm("TimesNewRomanPSMT"), "Times New Roman")
+        self.assertEqual(norm("XCharter-Roman"), "Georgia")
+        self.assertEqual(norm("Calibri-Bold"), "Calibri")
+        self.assertEqual(norm("CMR10"), "Times New Roman")
+
+    def test_extraer_tema_desde_pdf_portada_con_imagenes_y_roundtrip(self):
+        import io
+        import pymupdf
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            src_pdf = tmp_p / "plantilla_uni.docx.pdf"
+
+            def _png_bytes(w: int, h: int, color: tuple[int, int, int]) -> bytes:
+                buf = io.BytesIO()
+                Image.new("RGB", (w, h), color).save(buf, format="PNG")
+                return buf.getvalue()
+
+            hdr_a = _png_bytes(100, 30, (30, 30, 30))
+            hdr_b = _png_bytes(16, 60, (210, 15, 25))
+            banner = _png_bytes(420, 60, (210, 15, 25))
+
+            pdf = pymupdf.open()
+            # Página 1: portada con encabezado compuesto (2 imágenes) y banner inferior
+            p1 = pdf.new_page(width=595.0, height=842.0)  # A4
+            p1.insert_image(pymupdf.Rect(440, 12, 520, 36), stream=hdr_a)
+            p1.insert_image(pymupdf.Rect(524, 12, 536, 68), stream=hdr_b)
+            p1.insert_image(pymupdf.Rect(60, 770, 420, 820), stream=banner)
+            p1.insert_text((200, 350), "Proyecto Integrador Final", fontsize=22, fontname="hebo", color=(0.82, 0.06, 0.1))
+
+            # Página 2: contenido con mismo encabezado compuesto, banner y tabla grid
+            p2 = pdf.new_page(width=595.0, height=842.0)
+            p2.insert_image(pymupdf.Rect(440, 12, 520, 36), stream=hdr_a)
+            p2.insert_image(pymupdf.Rect(524, 12, 536, 68), stream=hdr_b)
+            p2.insert_image(pymupdf.Rect(60, 770, 420, 820), stream=banner)
+            p2.insert_text((72, 110), "1. Introduccion", fontsize=14, fontname="hebo", color=(0, 0, 0))
+            for idx in range(5):
+                p2.insert_text(
+                    (72, 135 + idx * 14),
+                    "Texto de cuerpo academico de prueba para medir margenes e interlineado real.",
+                    fontsize=11,
+                    fontname="helv",
+                    color=(0, 0, 0),
+                )
+            # Dibujar tabla con rejilla completa (bordes horizontales y verticales)
+            shape = p2.new_shape()
+            for row in range(3):
+                for col in range(2):
+                    r = pymupdf.Rect(72 + col * 200, 240 + row * 24, 72 + (col + 1) * 200, 240 + (row + 1) * 24)
+                    shape.draw_rect(r)
+                    p2.insert_text((r.x0 + 6, r.y0 + 16), f"Celda {row},{col}", fontsize=10, fontname="helv")
+            shape.finish(color=(0, 0, 0), width=0.8)
+            shape.commit()
+
+            pdf.save(str(src_pdf))
+            pdf.close()
+
+            res = extractor_tema.extraer_tema(src_pdf, destino=tmp_p / "tema_pdf")
+            self.assertTrue(res.ruta_json.is_file())
+            self.assertEqual(res.tema.nombre, "plantilla_uni")
+            self.assertAlmostEqual(res.tema.ancho_pagina, 8.26, delta=0.03)
+            self.assertAlmostEqual(res.tema.alto_pagina, 11.69, delta=0.03)
+            self.assertEqual(res.tema.fuente, "Arial")
+            self.assertEqual(res.tema.tamano_cuerpo, 11.0)
+            self.assertEqual(res.tema.estilo_portada, "portada")
+            self.assertEqual(res.tema.estilo_tabla, "grid")
+            self.assertEqual(res.tema.imagen_encabezado, "header.png")
+            self.assertIsNotNone(res.tema.banner_inferior)
+            # Color primario rojo acento detectado
+            r_col, g_col, b_col = res.tema.color_primario
+            self.assertGreater(r_col, 170)
+            self.assertLess(g_col, 60)
+
+            # Roundtrip con MotorInstitucional
+            doc_nuevo = inst.nuevo_documento_tematico(
+                titulo="Informe Replicado desde PDF",
+                tema=res.ruta_json,
+                integrantes=["Ana Perez"],
+            )
+            self.assertIn("graphicData", doc_nuevo.element.xml)
+
+    def test_extraer_tema_desde_pdf_articulo_ignora_color_hipervinculo(self):
+        import pymupdf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            src_pdf = tmp_p / "paper_demo.pdf"
+            pdf = pymupdf.open()
+            for idx_p in range(3):
+                p = pdf.new_page(width=595.0, height=842.0)
+                if idx_p > 0:
+                    p.insert_text((180, 35), "Running Header Scientific Preprint", fontsize=9, fontname="tiro")
+                else:
+                    p.insert_text((72, 95), "Titulo del Preprint Cientifico", fontsize=18, fontname="tibo")
+                y = 130
+                for b_i in range(4):
+                    p.insert_textbox(
+                        pymupdf.Rect(72, y, 520, y + 60),
+                        "Este es un parrafo extenso de contenido cientifico en la pagina para verificar "
+                        "que el detector identifica correctamente el estilo articulo sin portada separada.",
+                        fontsize=11,
+                        fontname="tiro",
+                    )
+                    y += 70
+                # Enlace azul puro en texto de cuerpo normal: no debe contaminar color_primario
+                p.insert_text((72, 430), "https://example.org/recurso", fontsize=11, fontname="tiro", color=(0, 0, 1))
+            pdf.save(str(src_pdf))
+            pdf.close()
+
+            res = extractor_tema.extraer_tema(src_pdf, nombre="paper-pdf", destino=tmp_p / "out_paper")
+            self.assertEqual(res.tema.estilo_portada, "articulo")
+            self.assertEqual(res.tema.fuente, "Times New Roman")
+            self.assertEqual(res.tema.encabezado_texto, "Running Header Scientific Preprint")
+            self.assertNotEqual(res.tema.color_primario, (0, 0, 255))
+
+    def test_extraer_tema_formato_invalido_y_pdf_inexistente(self):
+        with self.assertRaises(ValueError):
+            extractor_tema.extraer_tema("plantilla.txt")
+        with self.assertRaises(FileNotFoundError):
+            extractor_tema.extraer_tema("/no/existe/plantilla.pdf")
+
 
 class TestRegresionesTipograficasYTemas(unittest.TestCase):
     def test_negrita_al_inicio_no_se_trata_como_vinieta_y_multiplicacion_intacta(self):

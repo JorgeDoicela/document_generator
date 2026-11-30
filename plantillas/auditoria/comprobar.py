@@ -36,14 +36,25 @@ _PENDIENTE = re.compile(
 )
 _PALABRA = re.compile(r"\w+(?:[-'’]\w+)*")
 _ANIO = r"(?:(?:1[89]|20)\d{2}[a-z]?|s\.\s?f\.)"
-_APELLIDO = r"[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+(?:\s(?:de|del|van|von|la)\s[A-ZÁÉÍÓÚÑ][\wáéíóúñ'’-]+)?"
+_APELLIDO = (
+    r"[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+"
+    r"(?:\s(?:(?:de\s+la|de\s+los|de\s+las|de|del|van|von|la)\s)?[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+)?"
+)
+_CONECTORES_CITA_INICIO = {
+    "segun", "para", "como", "en", "por", "con", "desde", "entre", "sobre",
+    "ante", "bajo", "sin", "tras", "ver", "vease", "cf.", "aunque", "pero",
+    "donde", "cuando", "mientras", "ademas", "tambien", "asi", "tanto",
+    "citado", "autores", "autor", "el", "la", "los", "las", "un", "una",
+}
 _AUTOR_CORPORATIVO = (
     r"[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+"
     r"(?:\s+(?:(?:de|del|la|las|los|el|y|e|of|for|and|the)\s+)*[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+){2,}"
 )
 _CITA_NARRATIVA = re.compile(rf"({_APELLIDO})(?:\set\sal\.|\s(?:y|e|&)\s{_APELLIDO})?\s\(({_ANIO})")
 _PARENTESIS = re.compile(r"\(([^()]+)\)")
-_PARTE_CITA = re.compile(rf"^(?:véase\s|ver\s|cf\.\s)?({_APELLIDO})(?:\set\sal\.|\s(?:y|e|&)\s.+?)?,\s({_ANIO})")
+_PARTE_CITA = re.compile(
+    rf"^(?:véase\s|ver\s|cf\.\s)?({_APELLIDO})(?:\set\sal\.|\s(?:y|e|&)\s({_APELLIDO})\set\sal\.|\s(?:y|e|&)\s.+?)?,\s({_ANIO})"
+)
 _PARTE_CITA_CORP = re.compile(rf"^(?:véase\s|ver\s|cf\.\s)?({_AUTOR_CORPORATIVO}),\s({_ANIO})")
 _CITA_IEEE = re.compile(r"(?<![A-Za-z0-9_])\[([1-9]\d*(?:\s*(?:,|[-–])\s*[1-9]\d*)*)(?:,\s*(?:p\.|pp\.|sec\.|cap\.)\s*[^]]+)?\]")
 _CITA_VANCOUVER = re.compile(r"(?<![A-Za-z0-9_])\(([1-9]\d*(?:\s*(?:,|[-–])\s*[1-9]\d*)*)(?:,\s*(?:p\.|pp\.)\s*[^)]+)?\)")
@@ -129,15 +140,28 @@ def _salto_de_pagina(p) -> bool:
     return any(br.get(W + "type") == "page" for br in p.iter(W + "br"))
 
 
+def _limpiar_autor_narrativo(raw: str) -> str:
+    """Elimina conectores de inicio de oración (p. ej. 'Según Russell' -> 'Russell') preservando apellidos compuestos."""
+    partes = raw.strip().split()
+    while len(partes) >= 2 and rub.normalizar(partes[0]) in _CONECTORES_CITA_INICIO:
+        partes.pop(0)
+    return " ".join(partes)
+
+
 def _citas(texto: str):
     for m in _CITA_NARRATIVA.finditer(texto):
-        yield m[1], m[2].replace(" ", "")
+        yield _limpiar_autor_narrativo(m[1]), m[2].replace(" ", "")
     for m in _PARENTESIS.finditer(texto):
         for parte in m[1].split(";"):
             p_limpia = parte.strip()
-            c = _PARTE_CITA.match(p_limpia) or _PARTE_CITA_CORP.match(p_limpia)
+            c = _PARTE_CITA.match(p_limpia)
             if c:
-                yield c[1], c[2].replace(" ", "")
+                autor_c = (c[2] or c[1]).strip()
+                yield autor_c, c[3].replace(" ", "")
+                continue
+            c_corp = _PARTE_CITA_CORP.match(p_limpia)
+            if c_corp:
+                yield c_corp[1].strip(), c_corp[2].replace(" ", "")
 
 
 def _expandir_numeros(spec: str) -> list[int]:
@@ -672,11 +696,31 @@ def _coincide(apellido: str, anio: str, referencia: str) -> bool:
     autor_norm = rub.normalizar(apellido)
     if entrada.startswith(autor_norm):
         return True
-    primer_autor = re.split(r"\s+(?:y|e|&|et\s+al\.?)(?=\s|$)", autor_norm, maxsplit=1)[0].strip()
-    return bool(primer_autor) and entrada.startswith(primer_autor)
+    partes_autores = [
+        p.strip()
+        for p in re.split(r"\s+(?:y|e|&)\s+", re.sub(r"\s+et\s+al\.?$", "", autor_norm).strip())
+        if p.strip()
+    ]
+    for cand in partes_autores:
+        if entrada.startswith(cand):
+            return True
+        tokens = cand.split()
+        if len(tokens) == 2 and tokens[0] not in ("de", "del", "la", "las", "los", "van", "von"):
+            # Soportar apellido compuesto abreviado en referencia ("Fonseca Yerena" -> "Fonseca, M.")
+            # y citas narrativas Nombre + Apellido ("Marvin Minsky" -> "Minsky, M.")
+            for tok in (tokens[0], tokens[1]):
+                if re.match(rf"^{re.escape(tok)}(?:\s|,|\.|$)", entrada):
+                    return True
+    return False
 
 
-def comprobar(carpeta: Path, docx: Path | None = None, hoy: datetime.date | None = None) -> Informe:
+def comprobar(
+    carpeta: Path,
+    docx: Path | None = None,
+    hoy: datetime.date | None = None,
+    *,
+    comprobar_frescura_pdf: bool = True,
+) -> Informe:
     carpeta = Path(carpeta).resolve()
     tarea = ficha.leer_tarea(carpeta)
     criterios = rub.leer(tarea.ruta)
@@ -804,7 +848,7 @@ def comprobar(carpeta: Path, docx: Path | None = None, hoy: datetime.date | None
     if doc_md.exists() and doc_md.stat().st_mtime > docx.stat().st_mtime + 1:
         inf.avisos.append("documento.md es más reciente que el .docx: recompílalo.")
     pdf = docx.with_suffix(".pdf")
-    if pdf.exists() and pdf.stat().st_mtime + 1 < docx.stat().st_mtime:
+    if comprobar_frescura_pdf and pdf.exists() and pdf.stat().st_mtime + 1 < docx.stat().st_mtime:
         inf.avisos.append("El .pdf es más antiguo que el .docx: vuelve a convertirlo.")
 
     hoy = hoy or datetime.date.today()

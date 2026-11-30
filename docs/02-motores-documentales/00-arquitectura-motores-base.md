@@ -83,7 +83,7 @@ motor.configurar_pagina(doc)
 
 ## 4. Guía para Incorporar una Nueva Institución o Formato
 
-En la mayoría de los casos no hace falta escribir Python: basta con extraer o crear un `theme.json` en `themes/local/<slug>/` con `./tareas temas --extraer plantilla.docx --nombre <slug>`.
+En la mayoría de los casos no hace falta escribir Python: basta con extraer o crear un `theme.json` en `themes/local/<slug>/` con `./tareas temas --extraer plantilla.docx|pdf --nombre <slug>`.
 
 Si se requiere lógica de maquetación personalizada para un formato nuevo (ej. `formato_revista`):
 

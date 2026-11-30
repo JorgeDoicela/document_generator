@@ -57,7 +57,7 @@ flowchart TD
 
 ### Descripción de Etapas:
 
-1. **Ingesta de Rúbrica:** El comando `tareas rubrica <tarea> --importar <archivo.docx>` extrae tablas docentes nativas, detecta cabeceras, identifica puntajes numéricos y asigna IDs canónicos (`C1`, `C2`, ...).
+1. **Ingesta de Rúbrica:** El comando `tareas rubrica <tarea> --importar <archivo.docx|pdf>` extrae tablas docentes nativas (incluyendo tablas PDF partidas entre páginas consecutivas), detecta cabeceras, identifica puntajes numéricos y asigna IDs canónicos (`C1`, `C2`, ...).
 2. **Normalización:** La ficha `TAREA.md` consolida la rúbrica en formato tabular Markdown estándar con cuatro columnas canónicas: `ID`, `Criterio`, `Puntaje`, `Dónde se cumple`.
 3. **Esqueleto Ponderado:** `tareas esqueleto` calcula la cuota teórica de palabras para cada sección en función de la longitud objetivo y genera llamadas estructuradas (`titulo(...)` o `titulo_seccion(...)`) con los parámetros de criterio correspondientes.
 4. **Redacción Técnica:** Los integrantes del equipo o el agente desarrollan el contenido sustentado en fuentes validadas, insertando citas automáticas y tablas estructuradas.
@@ -90,9 +90,9 @@ El software está desacoplado en componentes con responsabilidades bien delimita
 | `wordml/omml.py` / `wordml/bloques.py` / `wordml/openxml_utils.py` / `wordml/tablas_docx.py` | Ecuaciones OMML vectoriales, bloques editoriales, helpers OpenXML y tablas fijas APA/Grid sin `Pillow`. | `formula_bloque()`, `parrafo_estructurado()`, `enunciado_formal()`, `tabla_estilizada()` |
 | `backends/backend_latex.py` | Backend científico IR hacia LaTeX (`.tex` + `.bib` + fallback en cadena `xelatex`/`lualatex`/`pdflatex`/`tectonic`). | `renderizar_latex()`, `compilar_ir_a_latex()` |
 | `backends/backend_typst.py` | Backend científico IR hacia Typst (`.typ` + `.bib` + compilación PDF instantánea). | `renderizar_typst()`, `compilar_ir_a_typst()` |
-| `estilos/temas.py` / `estilos/extractor_tema.py` / `estilos/preview_tema.py` | Presets oficiales `apa7` y `paper`, carga JSON (`themes/` y `themes/local/`), extracción desde `.docx` y catálogo visual. | `cargar_tema()`, `listar_temas()`, `extraer_tema_desde_docx()`, `generar_preview_tema()` |
+| `estilos/temas.py` / `estilos/extractor_tema.py` / `estilos/preview_tema.py` | Presets oficiales `apa7` y `paper`, carga JSON (`themes/` y `themes/local/`), extracción desde `.docx` y `.pdf` y catálogo visual. | `cargar_tema()`, `listar_temas()`, `extraer_tema()`, `extraer_tema_desde_docx()`, `extraer_tema_desde_pdf()`, `generar_preview_tema()` |
 | `graficos/visual.py` | Renderizado gráfico 300 DPI (terminales CLI y tarjetas académicas sobrias). | `renderizar_terminal()`, `dibujar_tarjeta_academica()` |
-| `auditoria/rubrica.py` / `auditoria/esqueleto.py` / `auditoria/ficha.py` | Extracción de rúbricas, esqueletos ponderados y parseo bidireccional de `TAREA.md`/`MATERIA.md`. | `leer()`, `importar_docx()`, `aplicar()`, `leer_tarea()`, `normalizar_autoria()` |
+| `auditoria/rubrica.py` / `auditoria/esqueleto.py` / `auditoria/ficha.py` | Extracción de rúbricas (`.docx` y `.pdf`), esqueletos ponderados y parseo bidireccional de `TAREA.md`/`MATERIA.md`. | `leer()`, `importar()`, `importar_docx()`, `importar_pdf()`, `aplicar()`, `leer_tarea()`, `normalizar_autoria()` |
 | `auditoria/comprobar.py` | Auditoría estática sobre WordML y sobre `DocumentoIR` (agnóstica del motor) + auditoría global. | `analizar()`, `comprobar()`, `comprobar_ir()`, `buscar_artefacto()`, `auditar_todo()` |
 | `auditoria/verificador_citas.py` | Verificación real en línea de DOIs (Crossref), URLs (HTTP) y metadatos (OpenAlex/OpenLibrary). | `verificar_docx()`, `verificar_ir()`, `verificar_markdown()`, `imprimir_informe()` |
 

@@ -12,11 +12,11 @@ Esta skill define el protocolo metódico para interpretar, extraer y normalizar 
 ## 1. Protocolo de Ingesta desde `~/Descargas` o `enunciado/`
 
 1. **Detección Automática:** Cuando el estudiante descargue el archivo oficial (PDF o DOCX) en `~/Descargas` (o `Downloads`), el agente lo transfiere inmediatamente a `materias/<materia>/<tarea>/enunciado/` para centralizar los insumos en el workspace local.
-2. **Inspección de Contenido y Extracción de Tema:** Leer íntegramente el documento base mediante herramientas directas (`view_file`, lectura de texto o extracción de tablas DOCX). Si el `.docx` incluye un formato institucional o corporativo propio que aún no existe en `themes/local/`, ejecutar:
+2. **Inspección de Contenido y Extracción de Tema:** Leer íntegramente el documento base mediante herramientas directas (`view_file`, lectura de texto o extracción de tablas DOCX/PDF). Si el `.docx` o `.pdf` incluye un formato institucional o corporativo propio que aún no existe en `themes/local/`, ejecutar:
    ```bash
-   tareas temas --extraer enunciado/<archivo>.docx --nombre <slug-institucion>
+   tareas temas --extraer enunciado/<archivo>.(docx|pdf) --nombre <slug-institucion>
    ```
-   Esto extrae márgenes, tipografía, paleta cromática, estilo de tabla e imágenes a `themes/local/<slug-institucion>/theme.json`.
+   Esto extrae márgenes, tipografía, paleta cromática, estilo de portada/tabla e imágenes (incluidos encabezados compuestos en PDF a 300 DPI) a `themes/local/<slug-institucion>/theme.json`.
 
 ---
 
@@ -24,14 +24,14 @@ Esta skill define el protocolo metódico para interpretar, extraer y normalizar 
 
 Las directrices docentes se clasifican en tres tipologías con procedimientos específicos:
 
-### Tipo A: Rúbrica Tabular en DOCX
-* **Procedimiento:** Ejecutar directamente el subcomando de importación:
+### Tipo A: Rúbrica Tabular en DOCX o PDF
+* **Procedimiento:** Ejecutar directamente el subcomando de importación (soporta `.docx` y `.pdf`, incluyendo tablas PDF partidas entre páginas consecutivas):
   ```bash
-  tareas rubrica <tarea> --importar enunciado/<archivo>.docx
+  tareas rubrica <tarea> --importar enunciado/<archivo>.(docx|pdf)
   ```
 * **Verificación:** Inspeccionar `TAREA.md` y comprobar que las filas `| ID | Criterio | Puntaje | Dónde se cumple |` coincidan exactamente con la tabla del docente. Si los puntajes están en escala porcentual, registrar el peso respectivo.
 
-### Tipo B: Rúbrica en PDF o Imagen
+### Tipo B: Rúbrica en Imagen o PDF Escaneado sin Tablas Vectoriales
 * **Procedimiento:** Transcribir manualmente cada criterio a la tabla de `TAREA.md`:
   - Asignar identificadores continuos: `C1`, `C2`, `C3`, etc.
   - Extraer la descripción sintética y precisa del criterio evaluado.

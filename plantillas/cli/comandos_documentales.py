@@ -39,12 +39,15 @@ def cmd_rubrica(args, carpeta_tarea_fn: Callable[[str], Path]) -> None:
             origen = carpeta / origen
         if not origen.exists():
             sys.exit(f"No existe {args.importar}")
-        if origen.suffix.lower() != ".docx":
+        if origen.suffix.lower() not in (".docx", ".pdf"):
             sys.exit(
-                "Solo se importan rúbricas en .docx. Para un PDF o una imagen, copia los "
+                "Solo se importan rúbricas en .docx o .pdf. Para una imagen, copia los "
                 "criterios a la tabla de TAREA.md (o pídeselo al agente)."
             )
-        criterios = rub.importar_docx(origen)
+        try:
+            criterios = rub.importar(origen)
+        except (ValueError, RuntimeError) as exc:
+            sys.exit(f"Error al importar rúbrica: {exc}")
         if not criterios:
             sys.exit(f"No encontré ninguna tabla de rúbrica en {origen.name}.")
         existentes = rub.leer(tarea_md)
@@ -223,7 +226,8 @@ def cmd_generar(
         if r.returncode != 0:
             sys.exit(f"generar_documento.py terminó con error ({r.returncode}).")
     print()
-    inf = comp.comprobar(carpeta)
+    sin_pdf_gen = bool(getattr(args, "sin_pdf", False))
+    inf = comp.comprobar(carpeta, comprobar_frescura_pdf=sin_pdf_gen)
     if inf.coberturas:
         comp.actualizar_tarea(carpeta, inf)
     comp.imprimir(inf, carpeta)
@@ -282,7 +286,7 @@ def cmd_compilar(
     ok = True
     if (origen.parent / "TAREA.md").is_file():
         print()
-        inf = comp.comprobar(origen.parent, docx=docx_generado)
+        inf = comp.comprobar(origen.parent, docx=docx_generado, comprobar_frescura_pdf=sin_pdf)
         if inf.coberturas:
             comp.actualizar_tarea(origen.parent, inf)
         comp.imprimir(inf, origen.parent)

@@ -42,6 +42,7 @@ Al resolver cualquier tarea, es obligatorio aplicar las skills locales del repos
 - `ingenieria-documental-docx` (.agents/skills/ingenieria-documental-docx/SKILL.md): Estabilidad OpenXML, prevención de fallos de LibreOffice, tablas con repetición de cabeceras, ecuaciones OMML vectoriales y bookmarks de rúbrica.
 - `analisis-rubricas-consignas` (.agents/skills/analisis-rubricas-consignas/SKILL.md): Extracción, desestructuración y normalización de consignas docentes y matrices de rúbrica.
 - `laboratorios-ia-ciberseguridad` (.agents/skills/laboratorios-ia-ciberseguridad/SKILL.md): Experimentación verificable, demostraciones formales y captura de evidencia real en `capturas/`.
+- `articulos-cientificos-y-tecnicos` (.agents/skills/articulos-cientificos-y-tecnicos/SKILL.md): Publicación científica (arXiv/IEEE), preprints, tesis e informes técnicos/corporativos mediante flujo declarativo Markdown/YAML y backends multi-motor (`docx`, `latex`, `typst`).
 
 ### Ingesta Rápida de Archivos desde Descargas (`~/Descargas`)
 Cuando el usuario mencione que descargó un PDF o DOCX de una tarea (p. ej. "lo tengo en Descargas", "acabo de descargar...", "haz la tarea con el PDF descargado"):
@@ -59,9 +60,9 @@ Cuando el usuario pida "haz la tarea materias/<materia>/<carpeta>" (o similar):
    el formato por defecto.
 3. **Rúbrica.** Debe quedar en la tabla `| ID | Criterio | Puntaje | Dónde se cumple |`
    de `TAREA.md`:
-   - si está en un `.docx` de `enunciado/`: `tareas rubrica <tarea> --importar enunciado/<archivo>.docx`
-     y revisar que los criterios importados son correctos;
-   - si está en PDF o imagen: copiar cada criterio con su puntaje a la tabla;
+   - si está en un `.docx` o `.pdf` tabular de `enunciado/`: `tareas rubrica <tarea> --importar enunciado/<archivo>.(docx|pdf)`
+     (soporta tablas PDF partidas entre páginas) y revisar que los criterios importados son correctos;
+   - si es una imagen o PDF escaneado sin tablas vectoriales: copiar cada criterio con su puntaje a la tabla;
    - si no hay rúbrica ni criterios, **preguntar** antes de generar.
    `tareas rubrica <tarea>` la muestra con el peso de cada criterio.
 4. Formato: lo que diga `TAREA.md` > README de la materia > README de la raíz.
@@ -119,7 +120,7 @@ Cuando el usuario pida "haz la tarea materias/<materia>/<carpeta>" (o similar):
 - **Aislamiento de Tests:** Los tests unitarios jamás deben copiar archivos temporales a Descargas.
 - **Privacidad del Workspace:** El repositorio público versiona únicamente el framework, ejemplos, pruebas y documentación. `materias/*`, `themes/local/*` y `themes/.previews/*` (conservando solo sus `.gitkeep`) junto con `.env` permanecen ignorados en `.gitignore` y nunca deben versionarse.
 - **Motores y Temas Configurables:** Usar `apa_docx` para el estándar oficial `apa7` (US Letter, Times New Roman 12 pt, 5 niveles de encabezado, `resumen_apa`, numeración superior derecha en Times New Roman 12 pt, `widow_control=True`) o `formato_institucional` (`nuevo_documento_tematico(..., tema="apa7|paper|<nombre_o_ruta_theme_json>")`) junto con `omml.py`, `bloques.py`, `bibliografia.py`, `openxml_utils.py` y `tablas_docx.py`. El preset `paper` (alias `arxiv`/`preprint`) aplica diseño de artículo científico moderno (A4, Georgia 11 pt, cabecera directa en pág. 1 con resumen, `enlaces`, `contacto`, running header, paginación centrada y tablas booktabs). Para redacción declarativa sin Python usar el compilador multi-backend (`ir_documento.py` -> `markdown_docx.py` / `backend_latex.py` / `backend_typst.py`) con `tareas compilar <archivo.md> [--motor docx|latex|typst]` o `tareas generar <tarea> --desde-md [--motor docx|latex|typst]`. Consultar opciones con `./tareas temas` y `./tareas estilos [--catalogo]`.
-- **Extracción Automática de Formato desde `.docx`:** Si el usuario entrega un `.docx` oficial (guía docente o plantilla institucional/corporativa) cuyo formato aún no existe en `themes/local/`, ejecutar `./tareas temas --extraer <archivo.docx> --nombre <slug>` para extraer automáticamente tipografía, márgenes, paleta de colores e imágenes (`theme.json`) en `themes/local/<slug>/` antes de generar el documento.
+- **Extracción Automática de Formato desde `.docx` o `.pdf`:** Si el usuario entrega un `.docx` o `.pdf` oficial (guía docente o plantilla institucional/corporativa) cuyo formato aún no existe en `themes/local/`, ejecutar `./tareas temas --extraer <archivo.docx|pdf> --nombre <slug>` para extraer automáticamente tipografía, márgenes, paleta de colores, estilo de portada/tabla e imágenes (`theme.json`, incluyendo encabezados compuestos renderizados a 300 DPI) en `themes/local/<slug>/` antes de generar el documento.
 - Convertir a PDF siempre con `tareas.py pdf` o `generar`, nunca con `soffice` directo:
   un `.docx` mal formado puede hacer que LibreOffice llene `/tmp`.
 - Con python-docx, no dejar dos tablas seguidas sin un párrafo entre medias.
