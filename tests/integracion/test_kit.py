@@ -868,7 +868,7 @@ class TestCitasCompuestasYRubricaPDF(unittest.TestCase):
                 row_h = 34.0
                 for fila in filas:
                     x = 50.0
-                    for txt, w in zip(fila, anchos):
+                    for txt, w in zip(fila, anchos, strict=True):
                         rect = pymupdf.Rect(x, y, x + w, y + row_h)
                         shape.draw_rect(rect)
                         if txt:

@@ -447,6 +447,7 @@ class TestExtractorTema(unittest.TestCase):
 
     def test_extraer_tema_desde_pdf_portada_con_imagenes_y_roundtrip(self):
         import io
+
         import pymupdf
         from PIL import Image
 
@@ -536,7 +537,7 @@ class TestExtractorTema(unittest.TestCase):
                 else:
                     p.insert_text((72, 95), "Titulo del Preprint Cientifico", fontsize=18, fontname="tibo")
                 y = 130
-                for b_i in range(4):
+                for _ in range(4):
                     p.insert_textbox(
                         pymupdf.Rect(72, y, 520, y + 60),
                         "Este es un parrafo extenso de contenido cientifico en la pagina para verificar "
