@@ -17,7 +17,7 @@ docs/
 ├── 02-motores-documentales/
 │   ├── 00-arquitectura-motores-base.md               # Protocolo BaseDocumentEngine, marcadores XML y catálogo
 │   ├── 01-motor-apa7.md                              # Generador APA 7, citas, bibliografía y marcadores
-│   ├── 02-motor-institucional-y-temas.md             # Motor multi-propósito, presets/JSON, extractor .docx y OMML
+│   ├── 02-motor-institucional-y-temas.md             # Motor multi-propósito, presets/JSON, extractor .docx/.pdf y OMML
 │   ├── 03-componentes-visuales-y-tablas.md           # Terminales 300 DPI, tarjetas académicas, código WordML y tablas APA/Grid
 │   └── 04-entrada-declarativa-citas-y-preview.md     # Compilador Markdown/YAML, citas APA 7/IEEE/Vancouver y preview de temas
 
@@ -27,7 +27,8 @@ docs/
 ├── 04-infraestructura-y-portabilidad/
 │   ├── 01-empaquetado-pep621-y-entornos.md           # pyproject.toml, virtualenv y bootstrapping de pip
 │   ├── 02-soporte-multiplataforma.md                 # Paridad Linux, macOS y Windows (setup, wrappers, Makefile)
-│   └── 03-seguridad-y-githooks.md                    # Hook pre-commit, variables de entorno y privacidad
+│   ├── 03-seguridad-y-githooks.md                    # Hook pre-commit, variables de entorno y privacidad
+│   └── 04-agentes-harnesses-y-api-keys.md            # Uso local sin IA, suscripciones y harnesses BYOK (API key)
 ```
 
 ---
@@ -40,7 +41,7 @@ docs/
 | [02. Modelo de Fichas](01-arquitectura/02-modelo-de-datos-y-fichas.md) | Especificación de esquemas Markdown para metadatos de tareas y materias. | `plantillas/ficha.py`, `plantillas/rubrica.py` |
 | [03. Arquitectura de Motores](02-motores-documentales/00-arquitectura-motores-base.md) | Protocolo abstracto BaseDocumentEngine, marcadores XML y catálogo. | `plantillas/motor_base.py` |
 | [04. Motor APA 7](02-motores-documentales/01-motor-apa7.md) | Maquetación bajo el estándar APA 7 (estudiante), citación y bibliografía. | `plantillas/apa_docx.py`, `plantillas/bibliografia.py`, `plantillas/motor_base.py`, `plantillas/fuentes_comunes.py` |
-| [05. Motor Institucional y Temas](02-motores-documentales/02-motor-institucional-y-temas.md) | Presets oficiales `apa7` y `paper`, temas configurables por `theme.json`, extractor de `.docx`, OMML y bloques editoriales. | `plantillas/formato_institucional.py`, `plantillas/temas.py`, `plantillas/extractor_tema.py`, `plantillas/omml.py`, `plantillas/bloques.py`, `plantillas/openxml_utils.py` |
+| [05. Motor Institucional y Temas](02-motores-documentales/02-motor-institucional-y-temas.md) | Presets oficiales `apa7` y `paper`, temas configurables por `theme.json`, extractor de `.docx`/`.pdf`, OMML y bloques editoriales. | `plantillas/estilos/temas.py`, `plantillas/estilos/extractor_tema.py`, `plantillas/wordml/formato_institucional.py`, `plantillas/wordml/omml.py`, `plantillas/wordml/bloques.py` |
 | [06. Componentes Visuales y Tablas](02-motores-documentales/03-componentes-visuales-y-tablas.md) | Terminales 300 DPI, tarjetas académicas sin barra lateral, código WordML y tablas (APA 7 / Grid). | `plantillas/visual.py`, `plantillas/apa_docx.py`, `plantillas/bloques.py` |
 | [07. Entrada Declarativa, Citas y Preview](02-motores-documentales/04-entrada-declarativa-citas-y-preview.md) | Compilador multi-backend Markdown/YAML (`docx`, `latex`, `typst`), citación APA 7/IEEE/Vancouver y preview. | `plantillas/ir_documento.py`, `plantillas/markdown_docx.py`, `plantillas/backend_latex.py`, `plantillas/backend_typst.py`, `plantillas/preview_tema.py` |
 | [08. Especificación CLI](03-herramientas-y-cli/01-especificacion-cli-tareas.md) | Comandos del despachador `tareas` (subcomandos, flags y códigos de salida). | `plantillas/tareas.py`, `plantillas/cli/`, `tareas`, `tareas.bat`, `tareas.ps1` |
@@ -48,6 +49,7 @@ docs/
 | [10. Empaquetado PEP 621](04-infraestructura-y-portabilidad/01-empaquetado-pep621-y-entornos.md) | Instalación estándar editable, dependencias, calidad y entorno IDE. | `pyproject.toml`, `requirements.txt`, `.vscode/settings.json`, `Makefile` |
 | [11. Multiplataforma](04-infraestructura-y-portabilidad/02-soporte-multiplataforma.md) | Scripts de aprovisionamiento en Linux, macOS y Windows. | `setup.sh`, `setup.bat`, `plantillas/cli/servicio_pdf.py` |
 | [12. Seguridad y Hooks](04-infraestructura-y-portabilidad/03-seguridad-y-githooks.md) | Controles preventivos contra fugas de `.env`, `materias/` y credenciales. | `.githooks/pre-commit`, `.env.example`, `.gitignore` |
+| [13. Agentes, Harnesses y API Keys](04-infraestructura-y-portabilidad/04-agentes-harnesses-y-api-keys.md) | Modos de operación (local sin IA, suscripción y pago por token BYOK en OpenCode, Claude Code, Cline, Gemini CLI). | `.agents/AGENTS.md`, `.agents/skills/` |
 
 ---
 

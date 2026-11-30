@@ -117,6 +117,20 @@ El comando `--extraer` analiza el OpenXML de archivos `.docx` o la geometría, t
 
 ---
 
+## Modos de Uso: Local sin IA, Suscripción o API Key (BYOK)
+
+`document_generator` **no requiere ninguna API key ni suscripción para funcionar**: todo el motor documental (`docx`, `latex`, `typst`), la extracción de temas (`.docx`/`.pdf`), la importación de rúbricas y la verificación de citas son 100% locales. Si deseas combinarlo con un agente de IA, el repositorio soporta tres modalidades:
+
+| Modalidad | Cómo funciona | Herramientas compatibles |
+|---|---|---|
+| **100% Local (sin IA)** | Redactas manualmente en `documento.md` o `generar_documento.py` y compilas con `./tareas`. Costo $0. | Cualquier editor de texto y terminal. |
+| **Harness con suscripción** | Usas el repositorio desde un IDE/CLI agéntico con plan mensual; el agente lee `.agents/AGENTS.md` y `.agents/skills/` y opera `./tareas`. | Antigravity IDE (lectura automática de `.agents/`), Claude Code (Pro/Max), Cursor, Windsurf. |
+| **Harness BYOK (API key, pago por token)** | Sin suscripción mensual: instalas un harness compatible con *Bring Your Own Key*, configuras tu API key de **DeepSeek**, **Claude (Anthropic)**, **Gemini** u **OpenRouter** y le indicas al iniciar que siga `.agents/AGENTS.md` y `.agents/skills/`. | OpenCode, Claude Code (`ANTHROPIC_API_KEY`), Cline / Roo Code (VS Code), Gemini CLI (`GEMINI_API_KEY`). |
+
+Consulta la guía completa de harnesses, proveedores y seguridad de claves en [04. Agentes, Harnesses y API Keys](docs/04-infraestructura-y-portabilidad/04-agentes-harnesses-y-api-keys.md).
+
+---
+
 ## Referencia de Comandos CLI
 
 | Comando | Descripción |
