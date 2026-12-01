@@ -16,10 +16,12 @@ from typing import List, Optional, Tuple, Union
 
 if __package__ in (None, "") or "." not in __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from auditoria import ficha as ficha_mod  # type: ignore[import-not-found]
     from nucleo import ir_documento as ir_mod  # type: ignore[import-not-found]
     from nucleo import plataforma  # type: ignore[import-not-found]
     from wordml import omml  # type: ignore[import-not-found]
 else:
+    from ..auditoria import ficha as ficha_mod
     from ..nucleo import ir_documento as ir_mod
     from ..nucleo import plataforma
     from ..wordml import omml
@@ -38,11 +40,20 @@ class ResultadoTypst:
     error_compilacion: Optional[str] = None
 
 
+_RE_TYPST_ESPECIALES = re.compile(r"(//|/\*|[\\#$*_<>@`\[\]~])")
+
+
 def escapar_typst(texto: str) -> str:
-    """Escapa caracteres de marcado de Typst en prosa."""
-    for ch in ("\\", "#", "$", "*", "_", "<", ">", "@", "`"):
-        texto = texto.replace(ch, "\\" + ch)
-    return texto
+    """Escapa caracteres de marcado y comentarios de Typst en prosa en un solo pase."""
+    def _reemplazar(m: re.Match[str]) -> str:
+        tok = m.group(0)
+        if tok == "//":
+            return r"\//"
+        if tok == "/*":
+            return r"\/\*"
+        return "\\" + tok
+
+    return _RE_TYPST_ESPECIALES.sub(_reemplazar, texto)
 
 
 def _latex_math_a_typst(expr: str) -> str:
@@ -139,6 +150,7 @@ def renderizar_typst(
     tema: Optional[str] = None,
     estilo_citas: Optional[str] = None,
     nombre_bib: str = "referencias.bib",
+    tarea: Optional[Union[Path, str]] = None,
 ) -> Tuple[str, str]:
     """Renderiza un `DocumentoIR` a `(codigo_typ, contenido_bib)`."""
     meta = doc_ir.meta
@@ -154,11 +166,12 @@ def renderizar_typst(
     claves_validas = {r.clave for r in doc_ir.referencias}
     titulo_str = doc_ir.titulo
     titulo_esc = escapar_typst(titulo_str)
-    autores = ir_mod.normalizar_lista_str(meta.get("integrantes") or meta.get("autor") or meta.get("estudiante")) or ["Autor"]
-    institucion = str(meta.get("institucion") or "").strip()
-    carrera = str(meta.get("carrera") or meta.get("organizacion") or "").strip()
-    subtitulo = str(meta.get("materia") or meta.get("subtitulo") or "").strip()
-    fecha = str(meta.get("fecha") or meta.get("periodo") or "").strip()
+    ed = ficha_mod.resolver_metadatos_ir(meta, tarea=tarea, ruta_origen=doc_ir.ruta_origen)
+    institucion = ed.institucion
+    carrera = ed.carrera
+    docente = ed.docente
+    subtitulo = ed.subtitulo
+    fecha = ed.fecha
     resumen = str(meta.get("resumen") or "").strip()
     palabras_clave = ir_mod.normalizar_lista_str(meta.get("palabras_clave"))
     enlaces = ir_mod.normalizar_lista_str(meta.get("enlaces"))
@@ -211,13 +224,14 @@ def renderizar_typst(
             "#v(4em)",
             f"#align(center)[*{titulo_esc}*]",
             "#v(1em)",
-            f"#align(center)[{escapar_typst(', '.join(autores))}]",
+            *(f"#align(center)[{escapar_typst(linea)}]" for linea in ed.lineas_portada_autoria),
             *(
                 [f"#align(center)[{escapar_typst(', '.join(x for x in (carrera, institucion) if x))}]"]
                 if (carrera or institucion)
                 else []
             ),
             *( [f"#align(center)[{escapar_typst(subtitulo)}]"] if subtitulo else [] ),
+            *( [f"#align(center)[{escapar_typst(docente)}]"] if docente else [] ),
             *( [f"#align(center)[{escapar_typst(fecha)}]"] if fecha else [] ),
             "#pagebreak()",
         ])
@@ -237,7 +251,7 @@ def renderizar_typst(
         cabecera_items = [
             f"#text(size: 19pt, weight: \"bold\")[{titulo_esc}]",
             "#v(0.4em)",
-            f"#text(size: 9.5pt, weight: \"bold\")[{escapar_typst(', '.join(autores))}]",
+            f"#text(size: 9.5pt, weight: \"bold\")[{escapar_typst(ed.linea_autores)}]",
         ]
         if meta_linea:
             cabecera_items.append(f"#v(0.15em)\n#text(size: 8.5pt, fill: luma(105))[{meta_linea}]")
@@ -276,7 +290,9 @@ def renderizar_typst(
             )
         elif isinstance(nodo, ir_mod.CodigoIR):
             lang = nodo.lenguaje.strip()
-            lineas.append(f"```{lang}\n{nodo.codigo}\n```\n")
+            max_ticks = max((len(m.group(0)) for m in re.finditer(r"`+", nodo.codigo)), default=0)
+            valla = "`" * max(3, max_ticks + 1)
+            lineas.append(f"{valla}{lang}\n{nodo.codigo}\n{valla}\n")
         elif isinstance(nodo, ir_mod.EcuacionIR):
             eq_typ = _latex_math_a_typst(nodo.expresion)
             lineas.append(f"$ {eq_typ} $\n")
@@ -302,8 +318,9 @@ def renderizar_typst(
             ])
         elif isinstance(nodo, ir_mod.FiguraIR):
             pie_t = _formatear_inline_typst(nodo.pie or nodo.alt, claves_validas)
+            ruta_typ = nodo.ruta.replace("\\", "/").replace('"', '\\"')
             lineas.append(
-                f'#figure(image("{nodo.ruta}", width: 88%), caption: [{pie_t}])\n'
+                f'#figure(image("{ruta_typ}", width: 88%), caption: [{pie_t}])\n'
             )
         elif isinstance(nodo, ir_mod.ListaItemIR):
             pref_l = "+" if nodo.ordenado else "-"
@@ -364,6 +381,7 @@ def compilar_ir_a_typst(
     tema: Optional[str] = None,
     estilo_citas: Optional[str] = None,
     compilar_pdf: bool = True,
+    tarea: Optional[Union[Path, str]] = None,
 ) -> ResultadoTypst:
     """Exporta `DocumentoIR` a `.typ` (+ `.bib`) y opcionalmente compila a `.pdf`."""
     if salida is not None:
@@ -378,7 +396,7 @@ def compilar_ir_a_typst(
     ruta_typ.parent.mkdir(parents=True, exist_ok=True)
     nombre_bib = f"{ruta_typ.stem}_referencias.bib"
     codigo_typ, contenido_bib = renderizar_typst(
-        doc_ir, tema=tema, estilo_citas=estilo_citas, nombre_bib=nombre_bib
+        doc_ir, tema=tema, estilo_citas=estilo_citas, nombre_bib=nombre_bib, tarea=tarea
     )
     ruta_typ.write_text(codigo_typ, encoding="utf-8")
 

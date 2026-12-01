@@ -93,7 +93,7 @@ def construir_documento(salida: Path | None = None) -> Path:
         "- **Portabilidad OpenXML:** los bloques de código y tablas fijan sus fuentes en los cuatro "
         "alfabetos WordML para prevenir sustituciones inesperadas entre Microsoft Word y LibreOffice.\n"
         "- **Personalización sin código:** las identidades institucionales se extraen automáticamente "
-        "desde cualquier plantilla `.docx` hacia `themes/local/` mediante el subcomando `temas --extraer`.",
+        "desde cualquier plantilla `.docx` o `.pdf` hacia `themes/local/` mediante el subcomando `temas --extraer`.",
     )
     inst.tabla(
         doc,
@@ -101,7 +101,7 @@ def construir_documento(salida: Path | None = None) -> Path:
         filas=[
             ["apa7 (oficial)", "Times New Roman 12 pt", "2.0", "Ensayos y trabajos universitarios APA 7"],
             ["theme.json", "Configurable", "Configurable", "Plantillas institucionales o corporativas"],
-            ["--extraer DOCX", "Inferida del .docx", "Inferido", "Clonado automático de formatos docentes"],
+            ["--extraer DOCX/PDF", "Inferida del archivo", "Inferido", "Clonado automático de formatos docentes"],
         ],
         estilo=EstilosTabla.APA,
         numero_tabla=1,

@@ -37,9 +37,10 @@ Audita el entorno de ejecución, herramientas externas y directivas de seguridad
 * **Comprobaciones:**
   - Existencia y completitud de las variables en `.env`.
   - Intérprete Python de `.venv/` en la raíz.
-  - Dependencias obligatorias (`python-docx`, `Pillow`, `lxml`, `pypdf`).
+  - Dependencias obligatorias (`python-docx`, `Pillow`, `lxml`, `pypdf`, `pymupdf`).
   - Detección del ejecutable `soffice` de LibreOffice.
-  - Aislamiento de `.env` fuera del control de versiones git.
+  - Disponibilidad de backends científicos opcionales (`LaTeX` y `Typst`).
+  - Aislamiento de `.env` y workspace privado fuera de Git, y estado de `core.hooksPath` (`.githooks`).
 
 ---
 
@@ -59,15 +60,18 @@ Inicializa la carpeta y ficha de una nueva asignatura académica.
 
 Crea la estructura de una tarea dentro de una materia existente.
 
-* **Sintaxis:** `tareas tarea <materia> <código> "<Título Corto>" [--tipo <tipo>] [--modalidad {individual,grupal}] [--grupal] [--grupo <nombre>] [--integrantes <lista>]`
+* **Sintaxis:** `tareas tarea <materia> <código> "<Título Corto>" [--tipo <tipo>] [--enunciado <archivo>] [--modalidad {individual,grupal}] [--grupal] [--grupo <nombre>] [--integrantes <lista>] [--estudiante <nombre>] [--formato <tema>]`
 * **Argumentos y Opciones:**
   - `<materia>`: Nombre de la carpeta de la materia.
-  - `<código>`: Código con prefijo de tipo: `A` (Actividad), `P` o `CP` (Práctica), `E` (Evaluación), `S` (Seminario), `T` (Tarea). Ej. `TP1`.
+  - `<código>`: Código identificador (solo letras, números, `.`, `_` o `-`). Los prefijos `A` (Actividad), `P` (Práctica) y `E` (Evaluación) se deducen automáticamente; para otros prefijos (p. ej. `TP1`, `CP1`) usa `--tipo` o se asigna `otro`.
   - `"<Título Corto>"`: Título del tema.
+  - `--enunciado` / `-e <archivo>`: Copia un PDF o DOCX de enunciado/rúbrica directamente a `enunciado/` al crear la tarea.
   - `--modalidad {individual,grupal}`: Declara explícitamente el régimen de autoría (por defecto `individual`).
   - `--grupal`: Atajo para configurar la tarea en modalidad grupal.
   - `--grupo "<nombre>"`: Identificador del grupo (ej. `"Grupo 1"`).
   - `--integrantes "<lista>"`: Nombres de integrantes separados por comas.
+  - `--estudiante "<nombre>"`: Nombre del estudiante para modalidad individual (sobrescribe `NOMBRE_ESTUDIANTE` del `.env`).
+  - `--formato` / `--tema`: Preset oficial (`apa7`, `paper`) o tema JSON en `themes/` o `themes/local/`.
 * **Artefactos Creados:**
   - `materias/<materia>/<CODIGO>_<Titulo_Corto>/`
   - `TAREA.md` (ficha con rúbrica base, modalidad y metadatos de autoría).
@@ -114,7 +118,7 @@ Compila el documento (desde `generar_documento.py` o `documento.md`), ejecuta la
   - `--verificar-citas`: Valida en línea la autenticidad de las referencias bibliográficas en cualquiera de los tres motores.
   - `--sin-pdf`: Omite la compilación a PDF, generando únicamente el archivo fuente (`.docx`, `.tex` o `.typ`) y validando la rúbrica.
 * **Comportamiento:**
-  1. Ejecuta el intérprete Python sobre `generar_documento.py` o compila `documento.md` mediante el motor seleccionado.
+  1. Ejecuta el intérprete Python sobre `generar_documento.py` o compila `documento.md` mediante el motor seleccionado (`docx`, `latex` o `typst`). En `--desde-md`, hereda automáticamente `modalidad`, `grupo`, `integrantes` y `docente` desde `TAREA.md`/`.env` y aplica la nomenclatura estándar de entregable (`<CODIGO>_<Titulo>_<SUFIJO|Grupo>.<ext>`) salvo que el frontmatter declare `salida:`.
   2. Ejecuta `comprobar()` (WordML) o `comprobar_ir()` (LaTeX/Typst) validando rúbrica, pendientes y citas.
   3. Actualiza la columna "Dónde se cumple" en `TAREA.md`.
   4. Si la comprobación pasa sin errores y no se indicó `--sin-pdf`, exporta el PDF final.
@@ -125,8 +129,9 @@ Compila el documento (desde `generar_documento.py` o `documento.md`), ejecuta la
 
 Audita el entregable generado (`.docx`, o `.tex`/`.typ` junto a `documento.md`) frente a los criterios de la rúbrica sin compilar de nuevo.
 
-* **Sintaxis:** `tareas comprobar [<ruta_tarea>] [--actualizar] [--verificar-citas] [--todas]`
+* **Sintaxis:** `tareas comprobar [<ruta_tarea>] [--docx <archivo>] [--actualizar] [--verificar-citas] [--todas]`
 * **Opciones:**
+  - `--docx <archivo>`: Permite señalar explícitamente un `.docx` concreto en lugar de usar la detección automática.
   - `--actualizar`: Escribe los resultados de la auditoría directamente en la columna "Dónde se cumple" de `TAREA.md`.
   - `--verificar-citas`: Ejecuta además la verificación en línea de referencias sobre el `.docx` o sobre `documento.md`.
   - `--todas`: Si se especifica, delega automáticamente en `auditar` inspeccionando todas las tareas del repositorio.
@@ -195,7 +200,7 @@ Gestiona los temas documentales del framework (`plantillas/estilos/temas.py`, `p
   tareas temas
   tareas temas --crear <nombre> [--base <preset>] [--local]
   tareas temas --extraer <archivo.docx|pdf> [--nombre <slug>] [--compartido]
-  tareas temas --preview <tema|todos> [--salida <ruta>] [--citas apa7|ieee|vancouver] [--sin-pdf]
+  tareas temas --preview <tema|todos> [--salida|-o <ruta>] [--citas apa7|ieee|vancouver] [--sin-pdf]
   ```
 * **Opciones:**
   - *(sin opciones)*: Imprime los presets oficiales (`apa7`, `paper`) y los temas detectados en `themes/` y `themes/local/`.
@@ -210,12 +215,13 @@ Gestiona los temas documentales del framework (`plantillas/estilos/temas.py`, `p
 
 Compila cualquier archivo Markdown con frontmatter YAML mediante el motor seleccionado (`docx`, `latex` o `typst`) sin necesidad de escribir scripts Python.
 
-* **Sintaxis:** `tareas compilar <archivo.md> [--motor docx|latex|typst] [--salida <ruta>] [--tema TEMA] [--citas apa7|ieee|vancouver] [--sin-pdf]`
+* **Sintaxis:** `tareas compilar <archivo.md> [--motor docx|latex|typst] [--salida <ruta>] [--tema TEMA] [--citas apa7|ieee|vancouver] [--verificar-citas] [--sin-pdf]`
 * **Opciones:**
   - `--motor`: Motor de salida (`docx` por defecto; `latex` genera `.tex` + `_referencias.bib` + PDF con `tectonic`/`xelatex`; `typst` genera `.typ` + `_referencias.bib` + PDF con `typst`).
   - `--salida` / `-o`: Ruta personalizada del archivo de salida (por defecto usa el nombre del `.md` o el campo `salida:` del frontmatter).
   - `--tema`: Sobrescribe el tema declarado en el frontmatter (`apa7`, `paper`, `ieee` o tema JSON).
   - `--citas`: Sobrescribe el estilo de citación (`apa7`, `ieee` o `vancouver`).
+  - `--verificar-citas`: Valida en línea la autenticidad de DOIs, URLs y referencias declaradas en cualquiera de los tres motores.
   - `--sin-pdf`: Genera únicamente el archivo fuente (`.docx`, `.tex` o `.typ`) sin compilar a PDF.
 * **Comportamiento:** En los tres motores (`docx`, `latex` y `typst`), si en la carpeta del `.md` existe un archivo `TAREA.md`, ejecuta automáticamente la auditoría de rúbrica (`comprobar()` en `docx` o `comprobar_ir()` en `latex`/`typst`) y actualiza la columna "Dónde se cumple". Con `--verificar-citas`, valida en línea las referencias declaradas en el documento en cualquiera de los tres motores.
 

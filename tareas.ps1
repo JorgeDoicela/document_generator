@@ -20,9 +20,16 @@ $scriptTareas = Join-Path $PSScriptRoot "plantillas\tareas.py"
 if (-not (Test-Path -Path $venvPython -PathType Leaf)) {
     Write-Host "[!] No se encontro el entorno virtual en .venv."
     Write-Host "[*] Ejecutando setup.ps1 para inicializar el entorno..."
-    & (Join-Path $PSScriptRoot "setup.ps1")
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
+    Push-Location
+    try {
+        & (Join-Path $PSScriptRoot "setup.ps1")
+        $setupExit = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+    }
+    if ($setupExit -ne 0) {
+        exit $setupExit
     }
 }
 

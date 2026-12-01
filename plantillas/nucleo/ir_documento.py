@@ -573,6 +573,16 @@ def normalizar_lista_str(valor: Any) -> List[str]:
     return [txt] if txt else []
 
 
+def _escapar_bibtex(texto: str) -> str:
+    """Escapa caracteres especiales de BibTeX (`%`, `&`, `#`) sin alterar texto sano."""
+    return (
+        texto.replace("\\", r"\textbackslash{}")
+        .replace("%", r"\%")
+        .replace("&", r"\&")
+        .replace("#", r"\#")
+    )
+
+
 def generar_bibtex(referencias: List[ReferenciaIR]) -> str:
     """Genera un archivo BibTeX estándar compatible con LaTeX (natbib/biblatex) y Typst."""
     entradas: List[str] = []
@@ -583,26 +593,27 @@ def generar_bibtex(referencias: List[ReferenciaIR]) -> str:
             "conferencia": "inproceedings",
             "libro": "book",
         }.get(ref.tipo.lower(), "misc")
-        autores_bib = " and ".join(ref.autores)
+        autores_bib = " and ".join(_escapar_bibtex(a) for a in ref.autores)
         lineas = [f"@{tipo_bib}{{{ref.clave},"]
         lineas.append(f"  author = {{{autores_bib}}},")
         if ref.titulo:
-            lineas.append(f"  title = {{{{{ref.titulo}}}}},")
+            lineas.append(f"  title = {{{{{_escapar_bibtex(ref.titulo)}}}}},")
         if ref.anio and ref.anio != "s. f.":
-            lineas.append(f"  year = {{{ref.anio}}},")
+            lineas.append(f"  year = {{{_escapar_bibtex(ref.anio)}}},")
         if ref.fuente:
             campo_f = (
                 "journal"
                 if tipo_bib == "article"
                 else ("booktitle" if tipo_bib in ("inproceedings", "incollection") else "publisher")
             )
-            lineas.append(f"  {campo_f} = {{{ref.fuente}}},")
+            lineas.append(f"  {campo_f} = {{{_escapar_bibtex(ref.fuente)}}},")
         if ref.detalles:
-            lineas.append(f"  note = {{{ref.detalles}}},")
+            lineas.append(f"  note = {{{_escapar_bibtex(ref.detalles)}}},")
         if ref.url:
             if "doi.org/" in ref.url.lower():
-                doi_val = ref.url.split("doi.org/", 1)[1].strip()
-                lineas.append(f"  doi = {{{doi_val}}},")
+                partes_doi = re.split(r"doi\.org/", ref.url, maxsplit=1, flags=re.IGNORECASE)
+                if len(partes_doi) == 2 and partes_doi[1].strip():
+                    lineas.append(f"  doi = {{{partes_doi[1].strip()}}},")
             lineas.append(f"  url = {{{ref.url}}},")
         lineas.append("}")
         entradas.append("\n".join(lineas))

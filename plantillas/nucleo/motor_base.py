@@ -8,9 +8,6 @@ import itertools
 import re
 from typing import Any, List, Optional, Protocol, Union, runtime_checkable
 
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
-
 # Constantes universales de marcado XML de rúbrica
 PREFIJO_MARCA = "rubrica_"
 SUFIJO_TRANSVERSAL = "_todo"
@@ -25,6 +22,9 @@ def marcar_elemento(parrafo: Any, nombre: str) -> None:
     Este marcador es detectado posteriormente por comprobar.py a nivel XML
     para vincular unívocamente la sección del documento con el criterio de evaluación.
     """
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
     ident = str(next(_ids_marca))
     inicio = OxmlElement("w:bookmarkStart")
     inicio.set(qn("w:id"), ident)

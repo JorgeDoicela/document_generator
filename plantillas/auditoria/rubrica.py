@@ -155,7 +155,7 @@ def escribir(ruta_tarea: Path, criterios: list[Criterio]) -> None:
             while fin > rango[0] and not lineas[fin - 1].strip():
                 fin -= 1
             lineas[fin:fin] = [""] + nueva
-    ruta_tarea.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    ruta_tarea.write_text("\n".join(lineas) + "\n", encoding="utf-8", newline="\n")
 
 
 # --------------------------------------------------------------------------

@@ -372,6 +372,53 @@ class TestAuditoriaYCitasEnIR(unittest.TestCase):
             self.assertEqual(motor, "xelatex")
             self.assertEqual(pdf, pdf_esperado)
 
+    def test_escape_latex_sin_doble_escape_y_escape_typst_y_bibtex(self) -> None:
+        # LaTeX: barra invertida no debe corromperse en \textbackslash\{\}
+        esc_tex = backend_latex.escapar_latex(r"C:\ruta\100%_{a}")
+        self.assertIn(r"\textbackslash{}", esc_tex)
+        self.assertNotIn(r"\textbackslash\{\}", esc_tex)
+        self.assertIn(r"\%", esc_tex)
+        self.assertIn(r"\_", esc_tex)
+
+        # Typst: escapa corchetes, virgulilla y secuencias de comentario
+        esc_typ = backend_typst.escapar_typst("dato [1] ~ // comentario /* bloque */")
+        self.assertIn(r"\[1\]", esc_typ)
+        self.assertIn(r"\~", esc_typ)
+        self.assertIn(r"\//", esc_typ)
+        self.assertIn(r"\/\*", esc_typ)
+
+        # BibTeX: DOI.ORG en mayúsculas sin IndexError y escape de %, &, #
+        ref = ir_documento.ReferenciaIR(
+            clave="test2026",
+            tipo="articulo",
+            autores=["Perez, A. & Gomez, L."],
+            anio="2026",
+            titulo="Mejora del 50% en #1",
+            fuente="Journal & Review",
+            url="https://DOI.ORG/10.1000/ABC-1",
+        )
+        bib = ir_documento.generar_bibtex([ref])
+        self.assertIn("doi = {10.1000/ABC-1},", bib)
+        self.assertIn(r"50\%", bib)
+        self.assertIn(r"\&", bib)
+        self.assertIn(r"\#", bib)
+
+        # Typst CodigoIR con triple backtick interno usa valla de 4 backticks y FiguraIR normaliza POSIX
+        doc_ir = ir_documento.DocumentoIR(
+            meta={"titulo": "Prueba Escape"},
+            bloques=[
+                ir_documento.CodigoIR(lenguaje="md", codigo="```python\nprint(1)\n```"),
+                ir_documento.FiguraIR(numero=1, ruta=r"capturas\grafico.png", alt="Grafico", pie="Pie [1]"),
+            ],
+        )
+        typ_out, _ = backend_typst.renderizar_typst(doc_ir, tema="paper")
+        self.assertIn("````md\n```python", typ_out)
+        self.assertIn('image("capturas/grafico.png"', typ_out)
+        self.assertIn(r"Pie \[1\]", typ_out)
+
+        tex_out, _ = backend_latex.renderizar_latex(doc_ir, tema="paper")
+        self.assertIn(r"\includegraphics[width=0.88\linewidth]{capturas/grafico.png}", tex_out)
+
 
 if __name__ == "__main__":
     unittest.main()

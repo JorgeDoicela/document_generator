@@ -169,10 +169,17 @@ def cmd_tarea(
             f"  Créala con: tareas.py materia {nombre_carpeta} \"Nombre\""
         )
 
-    codigo = args.codigo.upper()
+    codigo = args.codigo.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]*", codigo) or ".." in codigo:
+        sys.exit(
+            f"Código de tarea inválido '{args.codigo}': use solo letras, números, guiones o puntos "
+            "(sin separadores de ruta ni '..')."
+        )
     tipo = args.tipo or tipo_codigo_fn(codigo)
     base = f"{codigo}_{slug_fn(args.titulo)}"
     destino = carpeta_materia / base
+    if not destino.resolve().is_relative_to(carpeta_materia.resolve()):
+        sys.exit(f"Ruta de destino fuera de la materia: '{args.codigo}'.")
     if destino.exists():
         sys.exit(f"Ya existe: {ruta_relativa_fn(destino)}")
 

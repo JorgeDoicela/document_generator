@@ -98,6 +98,14 @@ def convertir_pdf(documentos: List[Path], raiz: Optional[Path] = None) -> int:
                 )
                 fallos += 1
                 continue
+            except BaseException:
+                if proc.poll() is None:
+                    plataforma.terminar_arbol_procesos(proc)
+                    try:
+                        proc.communicate(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+                raise
 
             pdf = docx.with_suffix(".pdf")
             if proc.returncode == 0 and pdf.exists() and pdf.stat().st_mtime >= docx.stat().st_mtime:

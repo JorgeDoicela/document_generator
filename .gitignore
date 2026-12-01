@@ -44,6 +44,14 @@ themes/.previews/*
 # Salidas generadas al ejecutar los ejemplos reproducibles
 examples/**/*.docx
 examples/**/*.pdf
+examples/**/*.tex
+examples/**/*.typ
+examples/**/*.bib
+examples/**/*.aux
+examples/**/*.bbl
+examples/**/*.blg
+examples/**/*.log
+examples/**/*.out
 
 # Artefactos de Python y copias de seguridad de `tareas.py esqueleto --forzar`
 __pycache__/

@@ -135,7 +135,7 @@ Consulta la guía completa de harnesses, proveedores y seguridad de claves en [0
 
 | Comando | Descripción |
 |---|---|
-| `./tareas verificar` | Comprueba entorno (`.venv`, dependencias, `.env`, LibreOffice y Git). |
+| `./tareas verificar` | Comprueba entorno (`.venv`, dependencias incluyendo `pymupdf`, `.env`, LibreOffice, motores opcionales `latex`/`typst` y Git). |
 | `./tareas temas [--crear NOMBRE] [--extraer ARCHIVO] [--preview TEMA\|todos]` | Lista presets/temas, crea un molde `theme.json`, extrae formato desde un `.docx` o `.pdf`, o genera vista previa visual. |
 | `./tareas estilos [--catalogo] [--tema TEMA] [--sin-pdf]` | Lista todos los estilos elegibles (tablas, terminales, código, citas, temas y portadas) o genera su muestrario visual en PDF. |
 | `./tareas compilar <archivo.md> [--motor docx\|latex\|typst] [--tema TEMA] [--citas apa7\|ieee\|vancouver] [--verificar-citas] [--sin-pdf]` | Compila Markdown/YAML a `.docx`/`.pdf` (WordML), `.tex`/`.bib`/`.pdf` (LaTeX) o `.typ`/`.bib`/`.pdf` (Typst), con auditoría de rúbrica y verificación de citas en los tres motores. |

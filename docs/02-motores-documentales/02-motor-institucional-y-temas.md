@@ -73,9 +73,9 @@ inst.marcar_transversal(doc, "C4")
 
 ---
 
-## 4. Motor Matemático OMML Vectorial (`plantillas.omml`)
+## 4. Motor Matemático OMML Vectorial (`plantillas/wordml/omml.py`)
 
-El módulo `plantillas/omml.py` (re-exportado por `formato_institucional` y `apa_docx`) convierte expresiones matemáticas y lógicas en nodos **Office Math Markup Language (OMML)** nativos (`<m:oMathPara><m:oMath>`), compatibles con Microsoft Word y LibreOffice Writer:
+El módulo `plantillas/wordml/omml.py` (re-exportado por `formato_institucional` y `apa_docx`) convierte expresiones matemáticas y lógicas en nodos **Office Math Markup Language (OMML)** nativos (`<m:oMathPara><m:oMath>`), compatibles con Microsoft Word y LibreOffice Writer:
 
 * **Normalización Automática LaTeX → Unicode (`normalizar_latex_a_unicode`):** traduce comandos LaTeX (`\forall`, `\exists`, `\land`, `\lor`, `\implies`, `\in`, `\cup`, `\times`, `\frac`, `\sqrt`, `\sqcap`, `\sqsubseteq`, `\text{}`, `\mathcal{}`, `\Big(`, letras griegas, etc.) a símbolos Unicode compatibles con Cambria Math, evitando caracteres rotos (`¿`) al exportar a PDF.
 * **Conversión a OMML (`texto_a_omml`):** transforma exponentes (`2^n`, `R^-`), subíndices (`x_i`) y super/subíndices combinados en estructuras `<m:sSup>`, `<m:sSub>` y `<m:sSubSup>`, respetando bloques OMML crudos cuando se suministran directamente.
@@ -83,9 +83,9 @@ El módulo `plantillas/omml.py` (re-exportado por `formato_institucional` y `apa
 
 ---
 
-## 5. Bloques Editoriales Universales (`plantillas.bloques`)
+## 5. Bloques Editoriales Universales (`plantillas/wordml/bloques.py`)
 
-`plantillas/bloques.py` centraliza los componentes editoriales agnósticos del tema:
+`plantillas/wordml/bloques.py` centraliza los componentes editoriales agnósticos del tema:
 
 * `agregar_texto_enriquecido()`: procesa `***negrita cursiva***`, `**negrita**`, `*cursiva*`, `` `código inline` ``, superíndices (`^n`) y subíndices (`_{sub}`) en runs nativos de Word sin fugas de sintaxis Markdown.
 * `parrafo_estructurado()`: fragmenta saltos de línea `\n` en párrafos independientes y aplica sangría francesa en viñetas (`•`, `-`, `*`), previniendo el estiramiento tipográfico en texto justificado.

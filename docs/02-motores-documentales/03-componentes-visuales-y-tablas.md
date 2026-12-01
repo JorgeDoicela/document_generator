@@ -1,6 +1,6 @@
 # Componentes Visuales de Alta Fidelidad y Motor de Tablas Académicas
 
-Los módulos `plantillas/tablas_docx.py` (WordML puro, sin dependencia de `Pillow`) y `plantillas/visual.py` (renderizado gráfico 300 DPI + re-exportación compatible de `tablas_docx`) proporcionan componentes visuales y tipográficos de alta fidelidad para la presentación de evidencias técnicas, ejecución de algoritmos y tablas comparativas en documentos WordML (DOCX) y PDF vectoriales.
+Los módulos `plantillas/wordml/tablas_docx.py` (WordML puro, sin dependencia de `Pillow`) y `plantillas/graficos/visual.py` (renderizado gráfico 300 DPI + re-exportación compatible de `tablas_docx`) proporcionan componentes visuales y tipográficos de alta fidelidad para la presentación de evidencias técnicas, ejecución de algoritmos y tablas comparativas en documentos WordML (DOCX) y PDF vectoriales.
 
 ---
 
@@ -19,7 +19,7 @@ Para evidenciar la ejecución de scripts, programas en C, entornos interactivos 
 ### Uso Programático
 
 ```python
-from plantillas.visual import Temas, renderizar_terminal
+from plantillas.graficos.visual import Temas, renderizar_terminal
 
 renderizar_terminal(
     titulo_ventana="PSeInt CLI — Ejercicio 1 (Autenticación)",
@@ -43,7 +43,7 @@ Permite insertar fragmentos de código fuente estructurado en el lienzo de WordM
 * Paleta adaptativa en modos claro (`Temas.LIGHT`) y oscuro (`Temas.DARK`). Para inspeccionar visualmente todas las variantes de tablas, terminales y código en un único documento, ejecutar `./tareas estilos --catalogo`.
 
 ```python
-from plantillas.visual import Temas, bloque_codigo_word
+from plantillas.graficos.visual import Temas, bloque_codigo_word
 
 bloque_codigo_word(
     doc,
@@ -79,7 +79,7 @@ class EstilosTabla:
 
 ### Integración en Motores de Documento y Anchos Fijos Proporcionales
 
-Tanto `plantillas/apa_docx.py` como `plantillas/formato_institucional.py` (vía `plantillas/bloques.py`) delegan su renderizado al motor centralizado `tabla_estilizada()`:
+Tanto `plantillas/wordml/apa_docx.py` como `plantillas/wordml/formato_institucional.py` (vía `plantillas/wordml/bloques.py`) delegan su renderizado al motor centralizado `tabla_estilizada()`:
 
 * **Layout Fijo en OpenXML (`w:tblLayout="fixed"`):** Toda tabla establece explícitamente `w:tblLayout w:type="fixed"`, `w:tblW`, `w:tblGrid/w:gridCol` y `w:tcW` en twips (`dxa`) por celda, asegurando fidelidad estricta entre Microsoft Word y LibreOffice Writer.
 * **Cálculo Proporcional Automático (`_calcular_anchos_proporcionales`):** Cuando no se suministran `anchos=[...]`, el motor calcula automáticamente el ancho de cada columna según la longitud media y el token indivisible más largo (ej. URIs RDF o identificadores), previniendo cortes de palabra en tablas densas.
@@ -118,10 +118,10 @@ Los generadores de diagramas (mapas conceptuales, diagramas de flujo comunicativ
 
 ### Primitivas Canónicas para Tarjetas Académicas (`dibujar_tarjeta_academica` y `envolver_texto_pil`)
 
-El módulo `plantillas/visual.py` expone dos funciones reutilizables sobre Pillow para estandarizar todos los nodos de diagramas con ajuste exacto de texto en píxeles (cero colisión con bordes):
+El módulo `plantillas/graficos/visual.py` expone dos funciones reutilizables sobre Pillow para estandarizar todos los nodos de diagramas con ajuste exacto de texto en píxeles (cero colisión con bordes):
 
 ```python
-from plantillas.visual import dibujar_tarjeta_academica
+from plantillas.graficos.visual import dibujar_tarjeta_academica
 
 dibujar_tarjeta_academica(
     draw,
@@ -139,9 +139,10 @@ dibujar_tarjeta_academica(
 
 ---
 
-## 5. Nomenclatura Única Oficial de Entregables (`snake_case`)
+## 5. Nomenclatura de Entregables y Exportación a Descargas
 
-Los archivos finales generados en `materias/` y copiados a `~/Descargas/` siguen estrictamente la convención oficial:
-* **Entregas Individuales:** `nombre_apellido_<actividad>_<numero>.pdf` (ej. `ana_perez_tarea_practica_2.pdf`).
-* **Entregas Grupales:** `grupo_<numero>_<actividad>_<numero>.pdf` (ej. `grupo_1_clase_practica_3.pdf`, `grupo_1_tarea_practica_3.pdf`).
-* **Aislamiento en Descargas:** En `~/Descargas/` se copia **un único archivo PDF** por cada entrega final, sin alias duplicados ni archivos `.docx` temporales.
+Por defecto, `apa_docx.nombre_entregable()` y `tareas generar --desde-md` nombran los entregables en `materias/<materia>/<tarea>/` como:
+* **Entregas Individuales:** `<CODIGO>_<Titulo_Corto>_<SUFIJO_ARCHIVOS>.(docx|pdf|tex|typ)` (ej. `A1_Arquitectura_Limpia_Perez_Ana.pdf`).
+* **Entregas Grupales:** `<CODIGO>_<Titulo_Corto>_<Grupo>.(docx|pdf|tex|typ)` (ej. `P2_Redes_Grupo_1.pdf`).
+* **Override por Consigna Docente:** Cuando la plataforma o el docente exija explícitamente una nomenclatura distinta (p. ej. `snake_case` como `nombre_apellido_tarea_practica_2.pdf` o `grupo_1_clase_practica_3.pdf`), se declara mediante `salida:` en `documento.md` o `SALIDA` en `generar_documento.py`.
+* **Exportación Opt-in a Descargas:** Si `COPIAR_PDF_DESCARGAS=true` está habilitado en `.env`, se copia **un único archivo PDF** por entrega final a la carpeta Descargas del sistema, sin alias duplicados ni `.docx` temporales.

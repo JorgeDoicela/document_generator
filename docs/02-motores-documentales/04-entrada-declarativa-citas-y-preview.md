@@ -1,12 +1,12 @@
 # Entrada Declarativa Markdown/YAML, Citación Multi-Estilo y Vista Previa de Temas
 
-Este documento especifica tres capacidades desacopladas del framework documental: la compilación declarativa desde Markdown con frontmatter YAML (`plantillas/markdown_docx.py`), el soporte de citación en múltiples estándares (`APA 7`, `IEEE` y `Vancouver`) y la generación automatizada de vistas previas visuales de temas (`plantillas/preview_tema.py`).
+Este documento especifica tres capacidades desacopladas del framework documental: la compilación declarativa desde Markdown con frontmatter YAML (`plantillas/wordml/markdown_docx.py`), el soporte de citación en múltiples estándares (`APA 7`, `IEEE` y `Vancouver`) y la generación automatizada de vistas previas visuales de temas (`plantillas/estilos/preview_tema.py`).
 
 ---
 
 ## 1. Compilador Declarativo Multi-Backend (`ir_documento.py`, `markdown_docx.py`, `backend_latex.py`, `backend_typst.py`)
 
-El compilador opera en dos fases: `plantillas/ir_documento.py` parsea el archivo Markdown + frontmatter YAML hacia una Representación Intermedia tipada (`DocumentoIR`), y el backend elegido (`--motor docx|latex|typst`) genera la salida final:
+El compilador opera en dos fases: `plantillas/nucleo/ir_documento.py` parsea el archivo Markdown + frontmatter YAML hacia una Representación Intermedia tipada (`DocumentoIR`), y el backend elegido (`--motor docx|latex|typst`) genera la salida final:
 
 - **`docx` (defecto, `markdown_docx.py`):** genera `.docx` + `.pdf` (LibreOffice) con marcadores XML de rúbrica, ecuaciones OMML y auditoría estática.
 - **`latex` (`backend_latex.py`):** genera `.tex` + `_referencias.bib` con presets `paper` (1 columna estilo Google Research `XCharter`), `ieee` (2 columnas) y `apa7`, preservando el 100% del LaTeX matemático nativo (`align`, matrices, integrales) y compilando opcionalmente con `tectonic`/`xelatex`/`pdflatex`.
@@ -37,7 +37,7 @@ enlaces: ["GitHub: github.com/ejemplo/repo", "Web: ejemplo.org"]  # opcional (mo
 contacto: "autor@institucion.edu"                                  # opcional (pie pág. 1 en modo paper/latex/typst)
 transversales: [C4]            # criterios de rúbrica aplicados a todo el documento
 criterios_referencias: [C3]    # opcional; también se puede marcar con # Referencias {#C3}
-salida: "informe_final.docx"   # opcional; por defecto usa el nombre del archivo .md
+salida: "informe_final.docx"   # opcional; `compilar` usa el nombre del .md, `generar --desde-md` aplica <CODIGO>_<Titulo>_<SUFIJO|Grupo>.<ext>
 referencias:
   - clave: russell2021
     autores: ["Russell, S.", "Norvig, P."]
@@ -75,6 +75,8 @@ referencias:
 ./tareas compilar documento.md --motor typst --tema ieee --citas ieee
 
 # Compilar documento.md dentro de una tarea con auditoría de TAREA.md
+# Hereda modalidad, grupo, integrantes y docente desde TAREA.md/.env en los tres motores
+# y genera <CODIGO>_<Titulo>_<SUFIJO|Grupo>.(docx|tex|typ) salvo que YAML declare `salida:`
 ./tareas generar materias/<materia>/<tarea> --desde-md [--motor docx|latex|typst]
 ```
 
@@ -82,7 +84,7 @@ referencias:
 
 ## 2. Formatos de Citación (`APA 7`, `IEEE` y `Vancouver`)
 
-La clase `Bibliografia` en [apa_docx.py](../../plantillas/apa_docx.py) soporta tres estilos configurables mediante `Bibliografia(estilo="apa7" | "ieee" | "vancouver")`:
+La clase `Bibliografia` en [bibliografia.py](../../plantillas/nucleo/bibliografia.py) (re-exportada en [apa_docx.py](../../plantillas/wordml/apa_docx.py)) soporta tres estilos configurables mediante `Bibliografia(estilo="apa7" | "ieee" | "vancouver")`:
 
 | Estilo | Cita en Texto | Cita Múltiple | Cita Narrativa | Orden en Referencias | Formato de Entrada |
 |---|---|---|---|---|---|
@@ -92,7 +94,7 @@ La clase `Bibliografia` en [apa_docx.py](../../plantillas/apa_docx.py) soporta t
 
 ### Auditoría Estática Biyectiva (`comprobar.py`)
 
-El motor [comprobar.py](../../plantillas/comprobar.py) detecta automáticamente el estilo de la sección `Referencias` inspeccionando sus entradas compiladas en el `.docx`:
+El motor [comprobar.py](../../plantillas/auditoria/comprobar.py) detecta automáticamente el estilo de la sección `Referencias` inspeccionando sus entradas compiladas en el `.docx`:
 
 1. **Modo IEEE (`[N] ...`):** extrae citas `[N]` del cuerpo y verifica correspondencia biyectiva con los índices `[N]` en `Referencias`.
 2. **Modo Vancouver (`N. ...`):** extrae citas `(N)`, `(N,M)` y rangos `(N-M)` del cuerpo y verifica correspondencia biyectiva con `N.` en `Referencias`.
@@ -100,9 +102,9 @@ El motor [comprobar.py](../../plantillas/comprobar.py) detecta automáticamente 
 
 ---
 
-## 3. Vista Previa Automática de Temas (`plantillas/preview_tema.py`)
+## 3. Vista Previa Automática de Temas (`plantillas/estilos/preview_tema.py`)
 
-El módulo [preview_tema.py](../../plantillas/preview_tema.py) genera vistas previas dedicadas para validar temas personalizados (`themes/` y `themes/local/`) en portada, tipografía, tablas, OMML y código. Al exportar a PDF, el archivo `.docx` temporal se elimina automáticamente para conservar únicamente los `.pdf` limpios en `themes/.previews/`.
+El módulo [preview_tema.py](../../plantillas/estilos/preview_tema.py) genera vistas previas dedicadas para validar temas personalizados (`themes/` y `themes/local/`) en portada, tipografía, tablas, OMML y código. Al exportar a PDF, el archivo `.docx` temporal se elimina automáticamente para conservar únicamente los `.pdf` limpios en `themes/.previews/`.
 
 ```bash
 # Generar vista previa (.pdf) de un tema personalizado específico

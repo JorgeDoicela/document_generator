@@ -55,8 +55,11 @@ if not exist ".env" (
 )
 
 if exist ".git" if exist ".githooks" (
-    echo [*] Configurando hooks de seguridad git en .githooks...
-    git config core.hooksPath .githooks
+    where git >nul 2>&1
+    if not errorlevel 1 (
+        echo [*] Configurando hooks de seguridad git en .githooks...
+        git config core.hooksPath .githooks
+    )
 )
 
 echo [*] Verificando estado del kit y herramientas...

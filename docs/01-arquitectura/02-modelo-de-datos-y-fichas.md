@@ -77,10 +77,12 @@ Cada carpeta de tarea contiene de manera obligatoria una ficha `TAREA.md` estruc
 | `Archivo entregable` | Path | Sí | Nombres esperados de los artefactos compilados `.docx` y `.pdf`. |
 
 > [!NOTE]
-> **Reglas de Detección y Precedencia de Autoría:**
-> 1. Si `Modalidad` se declara explícitamente como `Individual`, la tarea se procesa estrictamente como individual ignorando placeholders de grupo (`N/A`, `ninguno`, `-`).
-> 2. El parser de `plantillas/ficha.py` soporta sub-viñetas indentadas bajo `- **Integrantes:**`, extrayendo la lista estructurada de forma automática.
-> 3. Si una tarea es grupal y no detalla integrantes en la ficha, recurre en cascada a `INTEGRANTES_DEFECTO` del `.env` local.
+> **Reglas de Detección y Precedencia de Autoría (`plantillas/auditoria/ficha.py`):**
+> 1. La precedencia determinista en todos los motores (`docx`, `latex` y `typst`) es: **argumento / frontmatter YAML > `TAREA.md` > `.env` > valor por defecto**.
+> 2. Si `Modalidad` se declara explícitamente como `Individual`, la tarea se procesa estrictamente como individual ignorando placeholders de grupo (`N/A`, `ninguno`, `-`).
+> 3. El parser soporta sub-viñetas indentadas bajo `- **Integrantes:**`, extrayendo la lista estructurada de forma automática.
+> 4. Si una tarea es grupal y omite grupo o integrantes en la ficha, recurre en cascada a `GRUPO_DEFECTO` e `INTEGRANTES_DEFECTO` del `.env` local (salvo que `grupo` se excluya explícitamente con `n/a`, `ninguno` o `-`).
+> 5. Si `TAREA.md` existe pero falla al leerse o parsearse, `leer_tarea_opcional()` emite un `RuntimeWarning` para evitar degradaciones silenciosas a modalidad individual.
 
 ---
 
@@ -98,7 +100,7 @@ La sección `## Rúbrica` de `TAREA.md` define los criterios de evaluación. Deb
 | C5 | Trabajo grupal y creatividad | 20 pts | todo el documento |
 ```
 
-### Reglas de Parseo y Normalización (`plantillas/rubrica.py`):
+### Reglas de Parseo y Normalización (`plantillas/auditoria/rubrica.py`):
 1. **Identificadores (`ID`):** Deben seguir el formato `C1`, `C2`, `C3`... Si la tabla no incluye columna `ID`, el parser genera automáticamente identificadores secuenciales basados en el orden de las filas.
 2. **Puntajes y Porcentajes (`Puntaje`):** Se admiten valores enteros o decimales con coma o punto (`2,5 pts`, `20%`, `3.0`, `15 puntos`). El parser extrae el float correspondiente y calcula la cuota proporcional respecto al total de la rúbrica.
 3. **Criterios Transversales:** Criterios cuyo texto incluya palabras clave como *ortografía*, *redacción*, *formato*, *presentación*, *creatividad* o *trabajo grupal* son clasificados automáticamente con `transversal = True`.

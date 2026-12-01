@@ -8,8 +8,11 @@ que no aparecen se devuelven como None.
 """
 import datetime
 import re
+import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 PALABRAS_POR_PAGINA = 275  # Times New Roman 12 a doble espacio, aproximado
 
@@ -173,6 +176,7 @@ class Tarea:
     modalidad: str = "individual"
     grupo: str | None = None
     integrantes: list[str] = field(default_factory=list)
+    grupo_excluido: bool = False
 
     @property
     def es_grupal(self) -> bool:
@@ -245,8 +249,10 @@ def leer_tarea(carpeta: Path) -> Tarea:
 
     # Extracción y normalización de modalidad y equipo
     grupo = datos.get("grupo") or None
-    if grupo and grupo.strip().lower() in ("n/a", "na", "ninguno", "ninguna", "-", "no aplica", "none"):
+    grupo_excluido = False
+    if grupo and es_grupo_excluido(grupo):
         grupo = None
+        grupo_excluido = True
 
     integrantes_raw = datos.get("integrantes") or datos.get("autor") or datos.get("estudiante") or ""
     integrantes = [
@@ -275,7 +281,49 @@ def leer_tarea(carpeta: Path) -> Tarea:
         modalidad=modalidad,
         grupo=grupo,
         integrantes=integrantes,
+        grupo_excluido=grupo_excluido,
     )
+
+
+def leer_tarea_opcional(carpeta: Path | str | None) -> Tarea | None:
+    """Lee `TAREA.md` si existe en `carpeta`.
+
+    Si el archivo no existe devuelve `None` sin ruido; si existe pero falla al
+    leerse o parsearse, emite `RuntimeWarning` para evitar degradación silenciosa
+    de modalidad/grupo/integrantes.
+    """
+    if carpeta is None:
+        return None
+    ruta_carpeta = Path(carpeta)
+    if not (ruta_carpeta / "TAREA.md").is_file():
+        return None
+    try:
+        return leer_tarea(ruta_carpeta)
+    except Exception as exc:
+        warnings.warn(
+            f"No se pudo leer TAREA.md en '{ruta_carpeta}': {exc}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return None
+
+
+_VALORES_GRUPO_EXCLUIDO = (
+    "n/a",
+    "na",
+    "ninguno",
+    "ninguna",
+    "-",
+    "no aplica",
+    "none",
+)
+
+
+def es_grupo_excluido(valor: str | None) -> bool:
+    """Devuelve True si el texto indica exclusión explícita de nombre de grupo (p. ej. `N/A`)."""
+    if valor is None:
+        return False
+    return str(valor).strip().lower() in _VALORES_GRUPO_EXCLUIDO
 
 
 def normalizar_autoria(
@@ -286,17 +334,20 @@ def normalizar_autoria(
     *,
     nombre: str | None = None,
     defecto_autor: str = "Autor",
+    grupo_excluido: bool = False,
 ) -> tuple[bool, str | None, list[str]]:
     """Normaliza modalidad, grupo e integrantes en un único lugar para todos los motores.
 
     Devuelve `(es_grupal, grupo_limpio, lista_integrantes)`.
     """
     cfg_actual = cfg or {}
-    grupo_limpio = grupo
-    if grupo_limpio and str(grupo_limpio).strip().lower() in (
-        "n/a", "na", "ninguno", "ninguna", "-", "no aplica", "none"
-    ):
+    excluido = bool(grupo_excluido)
+    grupo_limpio = str(grupo).strip() if grupo is not None else None
+    if grupo_limpio == "":
         grupo_limpio = None
+    if grupo_limpio and es_grupo_excluido(grupo_limpio):
+        grupo_limpio = None
+        excluido = True
 
     lista: list[str] = []
     if isinstance(integrantes, str):
@@ -311,6 +362,13 @@ def normalizar_autoria(
         es_grupal = True
     else:
         es_grupal = bool(grupo_limpio) or len(lista) > 1
+
+    if not es_grupal:
+        grupo_limpio = None
+    elif not grupo_limpio and not excluido:
+        grupo_def = str(cfg_actual.get("GRUPO_DEFECTO") or "").strip()
+        if grupo_def:
+            grupo_limpio = grupo_def
 
     if not lista:
         if es_grupal and cfg_actual.get("INTEGRANTES_DEFECTO"):
@@ -327,6 +385,128 @@ def normalizar_autoria(
             lista = [defecto_autor]
 
     return es_grupal, grupo_limpio, lista
+
+
+@dataclass(frozen=True)
+class MetadatosEditorial:
+    """Metadatos normalizados de autoría y contexto editorial para cualquier backend."""
+
+    es_grupal: bool
+    grupo: str | None
+    autores: list[str]
+    institucion: str = ""
+    carrera: str = ""
+    docente: str = ""
+    subtitulo: str = ""
+    fecha: str = ""
+
+    @property
+    def linea_autores(self) -> str:
+        """Formatea la línea compacta de autor(es) para cabeceras tipo paper/IEEE."""
+        base = ", ".join(self.autores if self.es_grupal else self.autores[:1])
+        if self.es_grupal and self.grupo:
+            return f"{base} ({self.grupo})"
+        return base
+
+    @property
+    def lineas_portada_autoria(self) -> list[str]:
+        """Devuelve las líneas de autoría para portadas APA 7 (grupo + integrantes o autor único)."""
+        if self.es_grupal:
+            lineas: list[str] = []
+            if self.grupo:
+                lineas.append(self.grupo)
+            lineas.extend(self.autores)
+            return lineas
+        return self.autores[:1]
+
+
+def resolver_metadatos_ir(
+    meta: Mapping[str, Any],
+    *,
+    tarea: Path | str | None = None,
+    ruta_origen: Path | None = None,
+    cfg: dict[str, str] | None = None,
+) -> MetadatosEditorial:
+    """Resuelve autoría y metadatos editoriales combinando YAML > TAREA.md > .env."""
+    carpeta_tarea: Path | None = None
+    if tarea is not None:
+        carpeta_tarea = Path(tarea)
+    elif ruta_origen is not None and (ruta_origen.parent / "TAREA.md").is_file():
+        carpeta_tarea = ruta_origen.parent
+
+    t_obj = leer_tarea_opcional(carpeta_tarea)
+
+    if cfg is not None:
+        cfg_actual = dict(cfg)
+    else:
+        if __package__ in (None, "") or "." not in __package__:
+            from nucleo import config as _cfg_mod  # type: ignore[import-not-found]
+        else:
+            from ..nucleo import config as _cfg_mod
+        try:
+            cfg_actual = dict(_cfg_mod.cargar())
+        except _cfg_mod.ConfigError:
+            cfg_actual = {}
+
+    modalidad_raw = meta.get("modalidad")
+    if modalidad_raw is None and t_obj is not None:
+        modalidad_raw = t_obj.modalidad
+
+    grupo_meta = meta.get("grupo")
+    grupo_meta_str = str(grupo_meta).strip() if grupo_meta is not None else ""
+    if grupo_meta_str:
+        grupo_raw: str | None = grupo_meta_str
+        grupo_excluido_flag = es_grupo_excluido(grupo_meta_str)
+    elif t_obj is not None:
+        grupo_raw = t_obj.grupo
+        grupo_excluido_flag = t_obj.grupo_excluido
+    else:
+        grupo_raw = None
+        grupo_excluido_flag = False
+
+    integrantes_raw = meta.get("integrantes") or meta.get("autor") or meta.get("estudiante")
+    if not integrantes_raw and t_obj is not None and t_obj.integrantes:
+        integrantes_raw = t_obj.integrantes
+
+    es_grupal, grupo, autores = normalizar_autoria(
+        modalidad=str(modalidad_raw) if modalidad_raw is not None else None,
+        grupo=grupo_raw,
+        integrantes=integrantes_raw,
+        cfg=cfg_actual,
+        defecto_autor="Autor",
+        grupo_excluido=grupo_excluido_flag,
+    )
+
+    institucion = str(meta.get("institucion") or cfg_actual.get("INSTITUCION") or "").strip()
+    carrera = str(meta.get("carrera") or meta.get("organizacion") or cfg_actual.get("CARRERA") or "").strip()
+    docente = str(
+        meta.get("docente")
+        or (t_obj.materia.docente if t_obj is not None and t_obj.materia.docente else "")
+        or ""
+    ).strip()
+    subtitulo = str(
+        meta.get("materia")
+        or meta.get("subtitulo")
+        or (t_obj.materia.nombre if t_obj is not None and t_obj.materia.nombre else "")
+        or ""
+    ).strip()
+    fecha = str(
+        meta.get("fecha")
+        or meta.get("periodo")
+        or (t_obj.fecha.isoformat() if t_obj is not None and t_obj.fecha else "")
+        or ""
+    ).strip()
+
+    return MetadatosEditorial(
+        es_grupal=es_grupal,
+        grupo=grupo,
+        autores=autores,
+        institucion=institucion,
+        carrera=carrera,
+        docente=docente,
+        subtitulo=subtitulo,
+        fecha=fecha,
+    )
 
 
 def marcar_estado(tarea: Tarea, estado: str) -> list[Path]:

@@ -147,43 +147,78 @@ def fecha_hoy() -> str:
     return fecha_portada()
 
 
-def nombre_entregable(base, extension=".docx", *, tarea=None, grupo=None, sufijo=None):
+def nombre_entregable(
+    base,
+    extension=".docx",
+    *,
+    tarea=None,
+    grupo=None,
+    sufijo=None,
+    modalidad=None,
+    integrantes=None,
+):
     """Genera el nombre estándar del archivo entregable.
 
-    - Modalidad Individual: '<base>_<SUFIJO_ARCHIVOS>.docx'
-    - Modalidad Grupal: '<base>_<GRUPO>.docx' o sufijo explícito.
+    - Modalidad Individual: '<base>_<SUFIJO_ARCHIVOS>.<ext>' (o '<Apellido>_<Nombre>' si cambia el autor).
+    - Modalidad Grupal: '<base>_<GRUPO>.<ext>' o sufijo explícito.
     """
     ext = extension if extension.startswith(".") else f".{extension}"
-    suf = sufijo or _cfg()["SUFIJO_ARCHIVOS"]
+    cfg_actual = _cfg()
+    suf = sufijo or cfg_actual["SUFIJO_ARCHIVOS"]
 
-    if grupo and str(grupo).strip().lower() in ("n/a", "na", "ninguno", "ninguna", "-", "no aplica", "none"):
-        grupo = None
+    if __package__ in (None, "") or "." not in __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from auditoria import ficha  # type: ignore[import-not-found]
+    else:
+        from ..auditoria import ficha
 
-    if tarea is not None:
-        try:
-            if __package__ in (None, "") or "." not in __package__:
-                sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-                from auditoria import ficha  # type: ignore[import-not-found]
-            else:
-                from ..auditoria import ficha
-            t_obj = ficha.leer_tarea(Path(tarea))
-            if t_obj.es_grupal:
-                suf = grupo or t_obj.grupo or _cfg().get("GRUPO_DEFECTO") or suf
-            elif not sufijo and t_obj.integrantes:
-                import unicodedata
-                nom_env = _cfg().get("NOMBRE_ESTUDIANTE", "").strip().lower()
-                nom_est = t_obj.integrantes[0].strip()
-                if not nom_env or nom_est.lower() != nom_env:
-                    sin_tildes = unicodedata.normalize("NFKD", nom_est).encode("ascii", "ignore").decode()
-                    palabras = re.findall(r"[A-Za-z0-9]+", sin_tildes)
-                    if len(palabras) >= 2:
-                        suf = f"{palabras[1]}_{palabras[0]}"
-                    elif palabras:
-                        suf = palabras[0]
-        except Exception:
-            pass
-    elif grupo:
-        suf = grupo
+    t_obj = ficha.leer_tarea_opcional(tarea)
+
+    mod_resuelto = modalidad if modalidad is not None else (t_obj.modalidad if t_obj is not None else None)
+    grupo_str = str(grupo).strip() if grupo is not None else ""
+    if grupo_str:
+        grupo_resuelto: str | None = grupo_str
+        grupo_excl = ficha.es_grupo_excluido(grupo_str)
+    elif t_obj is not None:
+        grupo_resuelto = t_obj.grupo
+        grupo_excl = t_obj.grupo_excluido
+    else:
+        grupo_resuelto = None
+        grupo_excl = False
+
+    if integrantes is not None:
+        integ_resuelto = integrantes
+    elif t_obj is not None and t_obj.integrantes:
+        integ_resuelto = t_obj.integrantes
+    else:
+        integ_resuelto = None
+
+    # Si se pasó un grupo explícito no excluido sin forzar modalidad individual, cuenta como grupal
+    if modalidad is None and grupo_str and not grupo_excl:
+        mod_resuelto = "grupal"
+
+    es_grupal, grupo_final, autores_final = ficha.normalizar_autoria(
+        modalidad=str(mod_resuelto) if mod_resuelto is not None else None,
+        grupo=grupo_resuelto,
+        integrantes=integ_resuelto,
+        cfg=cfg_actual,
+        defecto_autor="",
+        grupo_excluido=grupo_excl,
+    )
+
+    if es_grupal:
+        suf = grupo_final or suf
+    elif not sufijo and autores_final and autores_final[0]:
+        import unicodedata
+        nom_env = cfg_actual.get("NOMBRE_ESTUDIANTE", "").strip().lower()
+        nom_est = autores_final[0].strip()
+        if not nom_env or nom_est.lower() != nom_env:
+            sin_tildes = unicodedata.normalize("NFKD", nom_est).encode("ascii", "ignore").decode()
+            palabras = re.findall(r"[A-Za-z0-9]+", sin_tildes)
+            if len(palabras) >= 2:
+                suf = f"{palabras[1]}_{palabras[0]}"
+            elif palabras:
+                suf = palabras[0]
 
     suf_limpio = re.sub(r"[^\w\-]", "_", str(suf)).strip("_")
     return f"{base}_{suf_limpio}{ext}"
@@ -798,7 +833,7 @@ def _extraer_tema_de_texto(texto_fmt: str) -> str:
         for alias, destino in sorted(temas_mod._ALIAS_PRESETS.items(), key=lambda x: len(x[0]), reverse=True):
             if re.search(rf"\b{re.escape(alias)}\b", fmt_lower):
                 return str(destino)
-    except Exception:
+    except (ImportError, OSError, ValueError):
         pass
     return ""
 
@@ -844,6 +879,29 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
       - resumen / palabras_clave: resumen y palabras clave opcionales (integrados en cabecera en modo `paper`).
     """
     salida = os.fspath(salida)
+    if __package__ in (None, "") or "." not in __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from auditoria import ficha as _ficha_mod  # type: ignore[import-not-found]
+    else:
+        from ..auditoria import ficha as _ficha_mod
+
+    fmt_tarea = ""
+    fmt_materia = ""
+    grupo_excluido_tarea = False
+    t_obj = _ficha_mod.leer_tarea_opcional(tarea)
+    if t_obj is not None:
+        docente = docente or t_obj.materia.docente
+        fecha = fecha or t_obj.fecha
+        if modalidad is None:
+            modalidad = t_obj.modalidad
+        if grupo is None:
+            grupo = t_obj.grupo
+            grupo_excluido_tarea = t_obj.grupo_excluido
+        if integrantes is None and t_obj.integrantes:
+            integrantes = t_obj.integrantes
+        fmt_tarea = str(t_obj.formato or "")
+        fmt_materia = str(t_obj.materia.formato or "")
+
     try:
         cfg_actual = _cfg()
     except SystemExit:
@@ -856,32 +914,6 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
         else:
             raise
 
-    fmt_tarea = ""
-    fmt_materia = ""
-    if tarea is not None:
-        try:
-            if __package__ in (None, "") or "." not in __package__:
-                sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-                from auditoria import ficha  # type: ignore[import-not-found]
-            else:
-                from ..auditoria import ficha
-            t_obj = ficha.leer_tarea(Path(tarea))
-            docente = docente or t_obj.materia.docente
-            fecha = fecha or t_obj.fecha
-            if modalidad is None:
-                modalidad = t_obj.modalidad
-            if grupo is None:
-                grupo = t_obj.grupo
-            if integrantes is None and t_obj.integrantes:
-                integrantes = t_obj.integrantes
-            fmt_tarea = str(t_obj.formato or "")
-            fmt_materia = str(t_obj.materia.formato or "")
-        except Exception:
-            pass
-
-    if grupo and str(grupo).strip().lower() in ("n/a", "na", "ninguno", "ninguna", "-", "no aplica", "none"):
-        grupo = None
-
     if fecha is None or isinstance(fecha, datetime.date):
         fecha = fecha_portada(fecha)
     if carpeta_capturas is None:
@@ -890,11 +922,6 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
     institucion = institucion or cfg_actual["INSTITUCION"]
     carrera = carrera or cfg_actual["CARRERA"]
 
-    if __package__ in (None, "") or "." not in __package__:
-        from auditoria import ficha as _ficha_mod  # type: ignore[import-not-found]
-    else:
-        from ..auditoria import ficha as _ficha_mod
-
     es_grupal, grupo, lista_integrantes = _ficha_mod.normalizar_autoria(
         modalidad=modalidad,
         grupo=grupo,
@@ -902,6 +929,7 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
         cfg=cfg_actual,
         nombre=nombre,
         defecto_autor="Estudiante",
+        grupo_excluido=grupo_excluido_tarea,
     )
 
     autor_metadata = ", ".join(lista_integrantes) if lista_integrantes else (grupo or "Estudiante")
@@ -931,10 +959,10 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
             institucion=institucion or "",
             docente=docente,
             periodo=str(fecha) if fecha else f"Periodo {datetime.date.today().year}",
-            modalidad=modalidad,
-            grupo=grupo,
+            modalidad="grupal" if es_grupal else "individual",
+            grupo=grupo if grupo is not None else ("n/a" if es_grupal else None),
             integrantes=lista_integrantes,
-            tarea=tarea,
+            tarea=None,
             resumen=resumen,
             palabras_clave=palabras_clave,
         )

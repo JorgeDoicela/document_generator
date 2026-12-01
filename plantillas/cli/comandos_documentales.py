@@ -16,16 +16,18 @@ if __package__ and "." in __package__:
     from ..auditoria import ficha, verificador_citas
     from ..auditoria import rubrica as rub
     from ..backends import backend_latex, backend_typst
+    from ..nucleo import config as cfg_mod
     from ..nucleo import ir_documento, plataforma
-    from ..wordml import markdown_docx
+    from ..wordml import apa_docx, markdown_docx
 else:
     from auditoria import comprobar as comp  # type: ignore[no-redef]
     from auditoria import esqueleto as esq  # type: ignore[no-redef]
     from auditoria import ficha, verificador_citas  # type: ignore[no-redef]
     from auditoria import rubrica as rub  # type: ignore[no-redef]
     from backends import backend_latex, backend_typst  # type: ignore[no-redef]
+    from nucleo import config as cfg_mod  # type: ignore[no-redef]
     from nucleo import ir_documento, plataforma  # type: ignore[no-redef]
-    from wordml import markdown_docx  # type: ignore[no-redef]
+    from wordml import apa_docx, markdown_docx  # type: ignore[no-redef]
 
 
 
@@ -125,7 +127,12 @@ def _ejecutar_backend_cientifico(
 
     if motor == "latex":
         res_tex = backend_latex.compilar_ir_a_latex(
-            doc_ir, salida=salida, tema=tema, estilo_citas=citas, compilar_pdf=not sin_pdf
+            doc_ir,
+            salida=salida,
+            tema=tema,
+            estilo_citas=citas,
+            compilar_pdf=not sin_pdf,
+            tarea=carpeta_tarea,
         )
         artefacto = res_tex.ruta_tex
         print(f"LaTeX generado: {ruta_relativa_fn(res_tex.ruta_tex)}")
@@ -143,7 +150,12 @@ def _ejecutar_backend_cientifico(
                     print("        Los archivos .tex/.bib quedan listos para Overleaf, arXiv o tectonic/xelatex.")
     else:
         res_typ = backend_typst.compilar_ir_a_typst(
-            doc_ir, salida=salida, tema=tema, estilo_citas=citas, compilar_pdf=not sin_pdf
+            doc_ir,
+            salida=salida,
+            tema=tema,
+            estilo_citas=citas,
+            compilar_pdf=not sin_pdf,
+            tarea=carpeta_tarea,
         )
         artefacto = res_typ.ruta_typ
         print(f"Typst generado: {ruta_relativa_fn(res_typ.ruta_typ)}")
@@ -208,11 +220,40 @@ def cmd_generar(
         except (FileNotFoundError, ValueError, KeyError) as exc:
             sys.exit(f"Error al parsear {ruta_relativa_fn(doc_md)}: {exc}")
         motor = str(getattr(args, "motor", None) or doc_ir.meta.get("motor") or "docx").strip().lower()
+        salida_md: Optional[Path] = None
+        if not doc_ir.meta.get("salida"):
+            ext_motor = {"latex": ".tex", "typst": ".typ"}.get(motor, ".docx")
+            try:
+                cfg_mod.cargar()
+                salida_md = carpeta / apa_docx.nombre_entregable(
+                    carpeta.name,
+                    extension=ext_motor,
+                    tarea=carpeta,
+                    modalidad=str(doc_ir.meta["modalidad"]) if doc_ir.meta.get("modalidad") is not None else None,
+                    grupo=str(doc_ir.meta["grupo"]) if doc_ir.meta.get("grupo") is not None else None,
+                    integrantes=(
+                        doc_ir.meta.get("integrantes")
+                        or doc_ir.meta.get("autor")
+                        or doc_ir.meta.get("estudiante")
+                    ),
+                )
+            except cfg_mod.ConfigError:
+                salida_md = None
         if motor in ("latex", "typst"):
-            sys.exit(_ejecutar_backend_cientifico(doc_ir, motor, args, ruta_relativa_fn, carpeta_tarea=carpeta))
+            sys.exit(
+                _ejecutar_backend_cientifico(
+                    doc_ir,
+                    motor,
+                    args,
+                    ruta_relativa_fn,
+                    salida=str(salida_md) if salida_md is not None else None,
+                    carpeta_tarea=carpeta,
+                )
+            )
         try:
             markdown_docx.compilar_ir_a_docx(
                 doc_ir,
+                salida=salida_md,
                 tema=getattr(args, "tema", None),
                 estilo_citas=getattr(args, "citas", None),
                 tarea=carpeta,

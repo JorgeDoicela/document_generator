@@ -65,7 +65,7 @@ Cuando el usuario pida "haz la tarea materias/<materia>/<carpeta>" (o similar):
    - si es una imagen o PDF escaneado sin tablas vectoriales: copiar cada criterio con su puntaje a la tabla;
    - si no hay rúbrica ni criterios, **preguntar** antes de generar.
    `tareas rubrica <tarea>` la muestra con el peso de cada criterio.
-4. Formato: lo que diga `TAREA.md` > README de la materia > README de la raíz.
+4. Formato: lo que diga `TAREA.md` > `MATERIA.md` > README de la raíz.
    - "por defecto" → APA 7 con `plantillas/wordml/apa_docx.py`.
    - Práctica/experimental sin formato indicado → **preguntar antes de generar**.
 5. Si falta algo que solo el usuario puede aportar (capturas de su equipo, datos
@@ -113,9 +113,9 @@ Cuando el usuario pida "haz la tarea materias/<materia>/<carpeta>" (o similar):
 - **Tablas con Layout Fijo y Anchos Proporcionales:** `tabla_estilizada` / `tabla_academica` aplican `w:tblLayout="fixed"`, `w:tblGrid` y `w:tcW` explícitos (con cálculo proporcional automático o `anchos=[...]`) para impedir que URIs o identificadores largos se partan a mitad de palabra en LibreOffice.
 - **Pies de Figura y Consignas Idempotentes:** `caja_captura_evidencia` y `enunciado_formal` normalizan prefijos y puntuación final, evitando `Figura: Figura N.` o doble punto (`..`) y `Etiqueta: N:`.
 - **Cero Fugas de Sintaxis Markdown (`**`):** Queda prohibido dejar asteriscos de Markdown (`**` o `*`) visibles en el lienzo del documento o PDF. El motor tipográfico (`parrafo`, `bloques.parrafo_estructurado`, `vinieta`, `tabla`, `tabla_academica`) procesa automáticamente la sintaxis en runs nativos de Word (`bold`, `italic`), eliminando los caracteres de escape.
-- **Nomenclatura Única Oficial de Entregables (Estándar snake_case):**
-  - **Individual:** `nombre_apellido_<actividad>_<numero>.pdf` (ej. `ana_perez_tarea_practica_2.pdf`).
-  - **Grupal:** `grupo_<numero>_<actividad>_<numero>.pdf` (ej. `grupo_1_clase_practica_3.pdf`, `grupo_1_tarea_practica_3.pdf`).
+- **Nomenclatura Oficial de Entregables:**
+  - **Estándar del generador (`apa_docx.nombre_entregable` y `generar --desde-md`):** `<CODIGO>_<Titulo_Corto>_<SUFIJO_ARCHIVOS>.(docx|pdf|tex|typ)` en modalidad individual y `<CODIGO>_<Titulo_Corto>_<Grupo>.(docx|pdf|tex|typ)` en modalidad grupal.
+  - **Override por consigna docente:** Si la plataforma exige `snake_case` (ej. `nombre_apellido_tarea_practica_2.pdf` o `grupo_1_clase_practica_3.pdf`), se declara mediante `salida:` en `documento.md` o `SALIDA` en `generar_documento.py`.
   - **Exportación a Descargas (Opt-in):** La copia automática a la carpeta Descargas del sistema solo se ejecuta si el usuario habilita `COPIAR_PDF_DESCARGAS=true` en su `.env` local (desactivada por defecto para seguridad de terceros).
 - **Aislamiento de Tests:** Los tests unitarios jamás deben copiar archivos temporales a Descargas.
 - **Privacidad del Workspace:** El repositorio público versiona únicamente el framework, ejemplos, pruebas y documentación. `materias/*`, `themes/local/*` y `themes/.previews/*` (conservando solo sus `.gitkeep`) junto con `.env` permanecen ignorados en `.gitignore` y nunca deben versionarse.

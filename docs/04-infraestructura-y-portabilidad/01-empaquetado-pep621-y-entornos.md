@@ -33,6 +33,7 @@ dependencies = [
     "Pillow>=10.0.0",
     "lxml>=5.0.0",
     "pypdf>=4.0.0",
+    "pymupdf>=1.24.0",
 ]
 
 [project.urls]
@@ -86,11 +87,10 @@ ignore = ["E501"]
 python_version = "3.10"
 warn_return_any = true
 warn_unused_configs = true
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
+ignore_missing_imports = true
 check_untyped_defs = true
 exclude = [
-    "plantillas/tarea/generar_documento\\.py$",
+    "plantillas/tarea",
 ]
 ```
 
@@ -111,6 +111,7 @@ python-docx>=1.1.2
 Pillow>=10.0.0
 lxml>=5.0.0
 pypdf>=4.0.0
+pymupdf>=1.24.0
 ```
 
 | Librería | Versión Mínima | Propósito Técnico |
@@ -119,6 +120,7 @@ pypdf>=4.0.0
 | `Pillow` | `>=10.0.0` | Inspección de dimensiones, resolución DPI y procesamiento de capturas. |
 | `lxml` | `>=5.0.0` | Parseo XML de alta velocidad para la auditoría estática en `comprobar.py`. |
 | `pypdf` | `>=4.0.0` | Verificación de integridad y metadatos de los PDFs generados. |
+| `pymupdf` | `>=1.24.0` | Extracción de temas y rúbricas tabulares desde PDFs y auditoría visual de páginas. |
 
 ---
 
@@ -190,8 +192,8 @@ Para eliminar el ruido visual de carpetas de caché transitorias y mantener una 
    Oculta del panel lateral las carpetas efímeras generadas por herramientas de análisis (`.mypy_cache`, `.ruff_cache`, `*.egg-info`, `.pytest_cache`).
 2. **Anidamiento Jerárquico de Archivos (`explorer.fileNesting`):**
    Agrupa visualmente bajo flechas desplegables los archivos relacionados en la raíz:
-   - `tareas` anida `tareas.bat`
-   - `setup.sh` anida `setup.bat`
+   - `tareas` anida `tareas.bat` y `tareas.ps1`
+   - `setup.sh` anida `setup.bat` y `setup.ps1`
    - `pyproject.toml` anida `requirements.txt`
    - `.env.example` anida `.env`
    - `.gitignore` anida `.gitattributes` y `.editorconfig`
@@ -200,7 +202,7 @@ Para eliminar el ruido visual de carpetas de caché transitorias y mantener una 
 
 ## 5. Instalación de Motores Opcionales y Política de Fallbacks
 
-El núcleo del framework genera siempre los archivos fuente (`.docx`, `.tex` + `.bib`, `.typ` + `.bib`) y ejecuta la auditoría de rúbricas (`comprobar.py`) y verificación de citas (`verificador_citas.py`) sin exigir compiladores externos. La exportación a PDF se resuelve de forma desacoplada por motor mediante `plantillas/plataforma.py`:
+El núcleo del framework genera siempre los archivos fuente (`.docx`, `.tex` + `.bib`, `.typ` + `.bib`) y ejecuta la auditoría de rúbricas (`comprobar.py`) y verificación de citas (`verificador_citas.py`) sin exigir compiladores externos. La exportación a PDF se resuelve de forma desacoplada por motor mediante `plantillas/nucleo/plataforma.py`:
 
 | Motor | Detección automática | Comando de instalación por SO | Política de fallback si falta el binario |
 |---|---|---|---|

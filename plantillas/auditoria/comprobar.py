@@ -651,7 +651,7 @@ def buscar_docx(carpeta: Path) -> Path | None:
                 esperado = Path(carpeta) / m.group(1)
                 if esperado.exists():
                     return esperado
-        except Exception:
+        except OSError:
             pass
 
     # 2. Archivos que inician con el nombre completo de la carpeta o el código de la tarea

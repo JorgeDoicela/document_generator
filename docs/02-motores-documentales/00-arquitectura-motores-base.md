@@ -1,6 +1,6 @@
 # Arquitectura de Motores Documentales — `BaseDocumentEngine`
 
-El sistema desacopla la lógica de maquetación estética (portadas, colores, tipografías y márgenes) del motor de auditoría estática XML mediante una interfaz base formal estandarizada en `plantillas/motor_base.py`.
+El sistema desacopla la lógica de maquetación estética (portadas, colores, tipografías y márgenes) del motor de auditoría estática XML mediante una interfaz base formal estandarizada en `plantillas/nucleo/motor_base.py`.
 
 ---
 
@@ -77,7 +77,7 @@ motor.configurar_pagina(doc)
 
 ### Motores Soportados:
 1. **`apa7` ([MotorAPA7](01-motor-apa7.md)):** Maquetación estricta bajo American Psychological Association (APA) 7.ª edición para estudiantes (US Letter, Times New Roman 12 pt, interlineado doble, márgenes de 1", encabezados sin espaciado redundante, sangría francesa en referencias y numeración superior derecha en Times New Roman 12 pt).
-2. **`institucional` ([MotorInstitucional](02-motor-institucional-y-temas.md)):** Maquetación configurable por temas JSON (`plantillas/temas.py` + `plantillas/formato_institucional.py`) para cualquier archivo `theme.json` en `themes/` o `themes/local/` (logos, paletas RGB, tipografía, encabezados y numeración dinámica).
+2. **`institucional` ([MotorInstitucional](02-motor-institucional-y-temas.md)):** Maquetación configurable por temas JSON (`plantillas/estilos/temas.py` + `plantillas/wordml/formato_institucional.py`) para cualquier archivo `theme.json` en `themes/` o `themes/local/` (logos, paletas RGB, tipografía, encabezados y numeración dinámica).
 
 ---
 
@@ -87,12 +87,12 @@ En la mayoría de los casos no hace falta escribir Python: basta con extraer o c
 
 Si se requiere lógica de maquetación personalizada para un formato nuevo (ej. `formato_revista`):
 
-1. Crear `plantillas/formato_<nombre>.py`.
+1. Crear `plantillas/wordml/formato_<nombre>.py`.
 2. Implementar una clase que satisfaga `BaseDocumentEngine`.
-3. Inyectar marcadores de rúbrica utilizando `marcar_elemento` y `normalizar_criterios` desde `plantillas.motor_base`.
+3. Inyectar marcadores de rúbrica utilizando `marcar_elemento` y `normalizar_criterios` desde `plantillas.nucleo.motor_base`.
 4. Registrar el motor al final del archivo:
    ```python
-   from .motor_base import registrar_motor
+   from ..nucleo.motor_base import registrar_motor
    registrar_motor("revista", MotorRevista)
    ```
 5. Exportar el módulo en `plantillas/__init__.py`.

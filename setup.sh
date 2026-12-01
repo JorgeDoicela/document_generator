@@ -9,9 +9,13 @@ PROYECTO="$(basename "$(pwd)")"
 
 echo "=== Inicializando entorno ${PROYECTO} ==="
 
-# 1. Verificar Python 3
+# 1. Verificar Python 3.10+
 if ! command -v python3 >/dev/null 2>&1; then
     echo "[ERROR] python3 no está instalado en el sistema." >&2
+    exit 1
+fi
+if ! python3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"; then
+    echo "[ERROR] Se requiere Python 3.10 o superior." >&2
     exit 1
 fi
 
@@ -51,7 +55,7 @@ else
 fi
 
 # 5. Configurar githooks locales
-if [ -d ".git" ] && [ -d ".githooks" ]; then
+if [ -d ".git" ] && [ -d ".githooks" ] && command -v git >/dev/null 2>&1; then
     echo "[*] Configurando hooks de seguridad git en .githooks/..."
     git config core.hooksPath .githooks
 fi

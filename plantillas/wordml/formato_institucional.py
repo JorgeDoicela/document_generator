@@ -233,31 +233,26 @@ def aplicar_portada(
     cfg: dict[str, str] = {}
     try:
         cfg = config.cargar()
-    except Exception:
+    except config.ConfigError:
         pass
-
-    if tarea is not None:
-        try:
-            if __package__ in (None, "") or "." not in __package__:
-                from auditoria import ficha  # type: ignore[import-not-found]
-            else:
-                from ..auditoria import ficha
-            t_obj = ficha.leer_tarea(Path(tarea))
-            if docente is None and t_obj.materia.docente:
-                docente = t_obj.materia.docente
-            if modalidad is None:
-                modalidad = t_obj.modalidad
-            if grupo is None:
-                grupo = t_obj.grupo
-            if integrantes is None and t_obj.integrantes:
-                integrantes = t_obj.integrantes
-        except Exception:
-            pass
 
     if __package__ in (None, "") or "." not in __package__:
         from auditoria import ficha as _ficha_mod  # type: ignore[import-not-found]
     else:
         from ..auditoria import ficha as _ficha_mod
+
+    t_obj = _ficha_mod.leer_tarea_opcional(tarea)
+    grupo_excluido_tarea = False
+    if t_obj is not None:
+        if docente is None and t_obj.materia.docente:
+            docente = t_obj.materia.docente
+        if modalidad is None:
+            modalidad = t_obj.modalidad
+        if grupo is None:
+            grupo = t_obj.grupo
+            grupo_excluido_tarea = t_obj.grupo_excluido
+        if integrantes is None and t_obj.integrantes:
+            integrantes = t_obj.integrantes
 
     integ_arg: str | list[str] | tuple[str, ...] | None = (
         list(integrantes) if isinstance(integrantes, Sequence) and not isinstance(integrantes, str) else integrantes
@@ -268,6 +263,7 @@ def aplicar_portada(
         integrantes=integ_arg,
         cfg=cfg,
         defecto_autor="Autor",
+        grupo_excluido=grupo_excluido_tarea,
     )
 
     configurar_pagina(doc, tema=t, titulo_corriente=titulo)

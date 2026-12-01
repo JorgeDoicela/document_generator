@@ -4,18 +4,18 @@
 Uso (desde la raíz del repositorio):
     python plantillas/tareas.py verificar
     python plantillas/tareas.py materia <carpeta> "<Nombre de la materia>"
-    python plantillas/tareas.py tarea <materia> <codigo> "<Título>" [--tipo T]
-    python plantillas/tareas.py rubrica <tarea> [--importar archivo.docx]
+    python plantillas/tareas.py tarea <materia> <codigo> "<Título>" [--tipo T] [--enunciado ARCHIVO]
+    python plantillas/tareas.py rubrica <tarea> [--importar archivo.(docx|pdf)]
     python plantillas/tareas.py esqueleto <tarea> [--palabras N] [--forzar]
-    python plantillas/tareas.py generar <tarea> [--desde-md] [--sin-pdf]
-    python plantillas/tareas.py compilar <archivo.md> [--salida DOCX] [--tema TEMA] [--citas ESTILO] [--sin-pdf]
-    python plantillas/tareas.py comprobar <tarea> [--actualizar] [--verificar-citas]
-    python plantillas/tareas.py verificar-citas <archivo.docx | tarea> [--estricto]
+    python plantillas/tareas.py generar <tarea> [--desde-md] [--motor docx|latex|typst] [--verificar-citas] [--sin-pdf]
+    python plantillas/tareas.py compilar <archivo.md> [--motor docx|latex|typst] [--salida RUTA] [--tema TEMA] [--citas ESTILO] [--verificar-citas] [--sin-pdf]
+    python plantillas/tareas.py comprobar <tarea> [--docx ARCHIVO] [--actualizar] [--verificar-citas]
+    python plantillas/tareas.py verificar-citas <archivo.docx | archivo.md | tarea> [--estricto]
     python plantillas/tareas.py auditar [<materia>] [--actualizar]
     python plantillas/tareas.py pdf <archivo.docx | carpeta>
     python plantillas/tareas.py estado [<materia>]
     python plantillas/tareas.py marcar <tarea> <pendiente|lista|entregada>
-    python plantillas/tareas.py temas [--crear NOMBRE] [--extraer ARCHIVO.DOCX] [--preview TEMA|todos] [--base PRESET] [--local]
+    python plantillas/tareas.py temas [--crear NOMBRE] [--extraer ARCHIVO.(docx|pdf)] [--preview TEMA|todos] [--base PRESET] [--local]
     python plantillas/tareas.py estilos [--catalogo] [--tema TEMA] [--salida RUTA] [--sin-pdf]
 
 Ejemplos:
@@ -268,7 +268,7 @@ def main() -> None:
     p.add_argument("materia", nargs="?", help="solo esta materia")
     p.add_argument("--todas", action="store_true", help="incluye las entregadas")
 
-    p = sub.add_parser("marcar", help="cambia el estado en TAREA.md y en el README de la materia")
+    p = sub.add_parser("marcar", help="cambia el estado en TAREA.md y en MATERIA.md")
     p.add_argument("tarea", help="carpeta de la tarea")
     p.add_argument("estado", choices=ESTADOS)
     p.add_argument("--forzar", action="store_true", help="marca aunque la comprobación falle")

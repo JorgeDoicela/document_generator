@@ -92,7 +92,7 @@ $ErrorActionPreference = "Continue"
 exit $LASTEXITCODE
 ```
 
-Ambos wrappers garantizan paso transparente de argumentos (`$@`, `%*` y `@args`), codificación UTF-8 forzada en consola y propagación exacta de los códigos de salida.
+Los tres wrappers garantizan paso transparente de argumentos (`$@`, `%*` y `@args`), codificación UTF-8 forzada en consola y propagación exacta de los códigos de salida.
 
 ---
 
@@ -155,4 +155,4 @@ Para garantizar que el repositorio clone y opere sin errores en entornos Windows
    - NTFS no distingue mayúsculas de minúsculas por defecto en rutas (`case-preserving` pero `case-insensitive`).
    - El índice de Git se audita continuamente para garantizar que no existan archivos con el mismo nombre y diferente capitalización (ej. `EJERCICIO.pdf` vs. `Ejercicio.pdf`).
 3. **Manejo de Aislamiento de Procesos en Windows:**
-   - La capa de abstracción `plantillas/plataforma.py` aplica banderas de creación `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` en `subprocess.Popen` y terminación limpia con `taskkill /F /T /PID` para erradicar procesos huérfanos de LibreOffice sin recurrir a llamadas exclusivas de POSIX (`os.killpg` o `resource.setrlimit`).
+   - La capa de abstracción `plantillas/nucleo/plataforma.py` aplica banderas de creación `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` en `subprocess.Popen` y terminación limpia con `taskkill /F /T /PID` para erradicar procesos huérfanos de LibreOffice sin recurrir a llamadas exclusivas de POSIX (`os.killpg` o `resource.setrlimit`).

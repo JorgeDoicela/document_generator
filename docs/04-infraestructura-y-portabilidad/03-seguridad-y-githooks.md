@@ -37,21 +37,25 @@ git config core.hooksPath .githooks
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 1. Bloquear estrictamente cualquier intento de staging de .env
-if git diff --cached --name-only | grep -E '^(\.env|\.env\.local)$' >/dev/null; then
-    echo "[ERROR DE SEGURIDAD] Intento de commit del archivo .env detectado." >&2
-    echo "                      El archivo .env contiene datos locales protegidos." >&2
-    echo "                      Ejecute: git reset HEAD .env" >&2
+STAGED_FILES=$(git diff --cached --name-only)
+
+# 1. Comprobar que .env nunca esté en staging
+if echo "$STAGED_FILES" | grep -E '(^|/)\.env$' >/dev/null 2>&1; then
+    echo "[ERROR DE SEGURIDAD] Se intentó hacer commit del archivo .env." >&2
     exit 1
 fi
 
-# 2. Escanear el diff staged en busca de credenciales o secretos obvios
-PATRONES_SECRETOS='(BEGIN (RSA|EC|OPENSSH|DSA|PGP) PRIVATE KEY|ghp_[a-zA-Z0-9]{36}|glpat-[a-zA-Z0-9_-]{20}|AKIA[0-9A-Z]{16})'
-
-if git diff --cached -S"PRIVATE KEY" -G"$PATRONES_SECRETOS" --name-only | grep -v 'test' >/dev/null 2>&1; then
-    echo "[ERROR DE SEGURIDAD] Se detectó un patrón de clave privada o token en el commit." >&2
+# 2. Proteger el workspace privado (materias/*, themes/local/* y themes/.previews/* excepto .gitkeep)
+PRIVATE_STAGED=$(echo "$STAGED_FILES" | grep -E '^(materias/|themes/local/|themes/\.previews/)' | grep -vE '^(materias|themes/local|themes/\.previews)/\.gitkeep$' || true)
+if [ -n "$PRIVATE_STAGED" ]; then
+    echo "[ERROR DE PRIVACIDAD] Se intentó hacer commit de archivos privados:" >&2
+    echo "$PRIVATE_STAGED" >&2
     exit 1
 fi
+
+# 3. Análisis estático de credenciales en diff staged (excluyendo el propio hook)
+# Inspecciona patrones de tokens de GitHub (ghp_*), claves privadas PEM y tokens personales
+# definidos en BLOCKED_PATTERNS dentro de .githooks/pre-commit.
 
 exit 0
 ```

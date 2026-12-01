@@ -114,11 +114,9 @@ def _crear_documento_base(
             except config.ConfigError:
                 cfg_env = {}
 
-        nombre_apa = (
-            str(integrantes)
-            if isinstance(integrantes, str)
-            else (cfg_env.get("NOMBRE_ESTUDIANTE") or "Autor" if not integrantes else None)
-        )
+        nombre_apa: Optional[str] = None
+        if not integrantes and tarea is None:
+            nombre_apa = cfg_env.get("NOMBRE_ESTUDIANTE") or "Autor"
         inst_apa = str(institucion) if institucion else (cfg_env.get("INSTITUCION") or "Institución")
         carrera_apa = str(carrera) if carrera else cfg_env.get("CARRERA", "")
 
@@ -134,8 +132,8 @@ def _crear_documento_base(
             institucion=inst_apa,
             carrera=carrera_apa,
             indice=incluir_indice,
-            modalidad=str(modalidad) if modalidad else None,
-            grupo=str(grupo) if grupo else None,
+            modalidad=str(modalidad) if modalidad is not None else None,
+            grupo=str(grupo) if grupo is not None else None,
             integrantes=integrantes,
             formato="apa7",
         )
@@ -156,8 +154,8 @@ def _crear_documento_base(
         organizacion=str(carrera) if carrera else None,
         docente=str(docente) if docente else None,
         periodo=str(fecha) if fecha else None,
-        modalidad=str(modalidad) if modalidad else None,
-        grupo=str(grupo) if grupo else None,
+        modalidad=str(modalidad) if modalidad is not None else None,
+        grupo=str(grupo) if grupo is not None else None,
         integrantes=integrantes,
         tarea=tarea,
         resumen=resumen_art,
