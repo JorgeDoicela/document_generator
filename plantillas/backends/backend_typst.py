@@ -177,6 +177,8 @@ def renderizar_typst(
     enlaces = ir_mod.normalizar_lista_str(meta.get("enlaces"))
     contacto = str(meta.get("contacto") or "").strip()
 
+    titulo_hdr_esc = escapar_typst(titulo_str[:80])
+
     if es_apa:
         page_setup = [
             '#set page(paper: "us-letter", margin: 1in, numbering: "1", number-align: top + right)',
@@ -185,7 +187,7 @@ def renderizar_typst(
         ]
     elif es_dos_col:
         page_setup = [
-            f'#set page(paper: "a4", margin: (top: 0.8in, bottom: 0.85in, x: 0.7in), columns: 2, numbering: "1", number-align: bottom + center, header: context if counter(page).get().first() > 1 {{ align(center, text(size: 8.5pt, fill: luma(110))[{titulo_esc[:80]}]) }})',
+            f'#set page(paper: "a4", margin: (top: 0.8in, bottom: 0.85in, x: 0.7in), columns: 2, numbering: "1", number-align: bottom + center, header: context if counter(page).get().first() > 1 {{ align(center, text(size: 8.5pt, fill: luma(110))[{titulo_hdr_esc}]) }})',
             '#set text(font: ("Georgia", "Liberation Serif", "New Computer Modern"), size: 10pt, lang: "es")',
             "#set par(justify: true, leading: 0.65em)",
         ]
@@ -204,7 +206,7 @@ def renderizar_typst(
             else 'context if counter(page).get().first() > 1 { align(center, text(size: 9pt, fill: luma(90))[#counter(page).display()]) }'
         )
         page_setup = [
-            f'#set page(paper: "a4", margin: (top: 0.95in, bottom: 0.85in, x: 0.87in), header: context if counter(page).get().first() > 1 {{ align(center, text(size: 8.5pt, fill: luma(110))[{titulo_esc[:80]}]); line(length: 100%, stroke: 0.4pt + luma(210)) }}, footer: {footer_expr})',
+            f'#set page(paper: "a4", margin: (top: 0.95in, bottom: 0.85in, x: 0.87in), header: context if counter(page).get().first() > 1 {{ align(center, text(size: 8.5pt, fill: luma(110))[{titulo_hdr_esc}]); line(length: 100%, stroke: 0.4pt + luma(210)) }}, footer: {footer_expr})',
             '#set text(font: ("Georgia", "Liberation Serif", "New Computer Modern"), size: 11pt, lang: "es", fill: rgb("#111827"))',
             "#set par(justify: true, leading: 0.72em)",
             "#show heading.where(level: 1): set text(size: 13pt, weight: \"bold\")",

@@ -38,7 +38,7 @@ _PALABRA = re.compile(r"\w+(?:[-'’]\w+)*")
 _ANIO = r"(?:(?:1[89]|20)\d{2}[a-z]?|s\.\s?f\.)"
 _APELLIDO = (
     r"[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+"
-    r"(?:\s(?:(?:de\s+la|de\s+los|de\s+las|de|del|van|von|la)\s)?[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+)?"
+    r"(?:\s(?:(?:de\s+la|de\s+los|de\s+las|van\s+der|van\s+den|de|del|van|von|der|den|la|da|dos|das)\s)?[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+)?"
 )
 _CONECTORES_CITA_INICIO = {
     "segun", "para", "como", "en", "por", "con", "desde", "entre", "sobre",
@@ -70,9 +70,9 @@ _PALABRAS_VACIAS = set(
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 _PATRON_LATEX = re.compile(
-    r"\\(?:forall|exists|land|lor|implies|Rightarrow|iff|Leftrightarrow|text|mathcal|mathrm|"
+    r"(?<![A-Za-z0-9_:\\/])\\(?:forall|exists|land|lor|implies|Rightarrow|iff|Leftrightarrow|text|mathcal|mathrm|"
     r"sqcap|sqcup|sqsubseteq|in|cup|cap|times|Big|big|left|right|langle|rangle|neg|lnot|"
-    r"frac|sqrt|sum|prod|leq|geq|neq|equiv|subseteq)\b"
+    r"frac|sqrt|sum|prod|leq|geq|neq|equiv|subseteq)(?![A-Za-z])"
 )
 
 
@@ -493,8 +493,19 @@ def analizar_ir(doc_ir: object) -> Analisis:
             for s in abiertas:
                 s.figuras += 1
             _registrar_texto(bloque.pie)
+        elif isinstance(bloque, ir_mod.CodigoIR):
+            n_cod = palabras(bloque.codigo)
+            if n_cod:
+                a.palabras_cuerpo += n_cod
+                for s in abiertas:
+                    s.palabras += n_cod
         elif isinstance(bloque, ir_mod.EcuacionIR):
             _registrar_texto(bloque.leyenda)
+            if not bloque.leyenda and bloque.expresion.strip():
+                n_eq = max(1, palabras(bloque.expresion))
+                a.palabras_cuerpo += n_eq
+                for s in abiertas:
+                    s.palabras += n_eq
 
     for clave in sorted(claves_huerfanas):
         a.anomalias_formato.append(

@@ -27,7 +27,7 @@ else:
 _TITULOS_REF = {"referencias", "referencias bibliograficas", "bibliografia", "references"}
 _RE_HEADING = re.compile(r"^(#{1,5})\s+(.+?)\s*$")
 _RE_ATTRS = re.compile(r"\s*\{([^}]+)\}\s*$")
-_RE_IMAGEN = re.compile(r'^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$')
+_RE_IMAGEN = re.compile(r'^!\[((?:\[[^\]]*\]|[^\]])*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$')
 _RE_SEP_TABLA = re.compile(r"^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$")
 _RE_LISTA_BULLET = re.compile(r"^\s*[-*•]\s+(.+)$")
 _RE_LISTA_NUM = re.compile(r"^\s*(\d+[.)])\s+(.+)$")
@@ -417,11 +417,13 @@ def parsear_markdown(texto: str, *, ruta_origen: Optional[Path] = None) -> Docum
             i += 1
             continue
 
-        if stripped.startswith("```"):
-            lenguaje = stripped[3:].strip()
+        m_cod = re.match(r"^(`{3,})(.*)$", stripped)
+        if m_cod:
+            valla_len = len(m_cod.group(1))
+            lenguaje = m_cod.group(2).strip()
             bloque_cod: List[str] = []
             i += 1
-            while i < total and not lineas[i].strip().startswith("```"):
+            while i < total and not re.fullmatch(r"`{" + str(valla_len) + r",}", lineas[i].strip()):
                 bloque_cod.append(lineas[i])
                 i += 1
             if i < total:
