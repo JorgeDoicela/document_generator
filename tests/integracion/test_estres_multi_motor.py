@@ -23,9 +23,30 @@ class TestEstresYRegresionesMultiMotor(unittest.TestCase):
         )
         for tema in ("paper", "ieee"):
             typ_src, _ = backend_typst.renderizar_typst(doc_ir, tema=tema)
-            # No debe quedar una barra invertida escapando el cierre ']' del header
             self.assertNotIn(r"\[v2.0\]);", typ_src)
-            self.assertIn(r"\[v2.0\]])", typ_src)
+            self.assertIn("Zero-Trust &...]", typ_src)
+
+    def test_maquetacion_latex_sin_numeracion_duplicada_y_tablas_ajustadas(self) -> None:
+        doc_ir = ir_documento.DocumentoIR(
+            meta={"titulo": "Evaluación Formal de Resiliencia 100% en Arquitecturas Zero-Trust & mTLS [v2.0]"},
+            bloques=[
+                ir_documento.EncabezadoIR(nivel=1, texto="2. Comparativa Tabular", criterios=["C1"]),
+                ir_documento.TablaIR(
+                    encabezados=["C1", "C2", "C3", "C4", "C5"],
+                    filas=[["a", "b", "c", "d", "e"]],
+                ),
+            ],
+        )
+        tex_src, _ = backend_latex.renderizar_latex(doc_ir, tema="paper")
+        self.assertIn(r"\section{Comparativa Tabular}", tex_src)
+        self.assertNotIn(r"\section{2. Comparativa Tabular}", tex_src)
+        self.assertIn(r"\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}", tex_src)
+
+        tex_ieee, _ = backend_latex.renderizar_latex(doc_ir, tema="ieee")
+        self.assertIn(r"\begin{table*}[htbp]", tex_ieee)
+
+        typ_ieee, _ = backend_typst.renderizar_typst(doc_ir, tema="ieee")
+        self.assertIn('#place(top + center, scope: "parent", float: true)[', typ_ieee)
 
     def test_operadores_latex_normalizados_en_omml_y_typst(self) -> None:
         expr = r"\text{Latencia}_{\max}(x) \leq \log_2(1 + \exp(\sin(\theta))) + \lim_{n \to \infty} \min(a, b)"

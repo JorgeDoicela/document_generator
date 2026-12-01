@@ -56,6 +56,18 @@ _MAPA_LATEX: dict[str, str] = {
 _RE_LATEX_ESPECIALES = re.compile(r"[\\&%$#_{}~^]")
 
 
+_RE_PREFIJO_NUM_SECCION = re.compile(r"^\d+(?:\.\d+)*\.?\s+")
+
+
+def _truncar_titulo_cabecera(titulo: str, max_chars: int = 72) -> str:
+    """Acorta un título en límite de palabra para el encabezado corriente sin cortar tokens."""
+    txt = titulo.strip()
+    if len(txt) <= max_chars:
+        return txt
+    corte = txt[: max_chars - 1].rsplit(" ", 1)[0].rstrip(" ,;:-([")
+    return (corte or txt[: max_chars - 1]) + "..."
+
+
 def escapar_latex(texto: str) -> str:
     """Escapa caracteres especiales de LaTeX en texto plano en un solo pase."""
     return _RE_LATEX_ESPECIALES.sub(lambda m: _MAPA_LATEX[m.group(0)], texto)
@@ -177,6 +189,7 @@ def renderizar_latex(
     natbib_opts = "numbers,sort&compress" if estilo_c in ("ieee", "vancouver") else "authoryear,round"
     bib_style = "unsrtnat" if estilo_c in ("ieee", "vancouver") else "plainnat"
 
+    titulo_hdr_tex = escapar_latex(_truncar_titulo_cabecera(doc_ir.titulo, max_chars=72))
     preambulo = [
         f"\\documentclass[{clase_opts}]{{article}}",
         r"\usepackage[utf8]{inputenc}",
@@ -199,7 +212,7 @@ def renderizar_latex(
         "",
         r"\pagestyle{fancy}",
         r"\fancyhf{}",
-        f"\\fancyhead[C]{{\\footnotesize\\color{{gray}} {titulo_tex[:80]}}}",
+        f"\\fancyhead[C]{{\\footnotesize\\color{{gray}} {titulo_hdr_tex}}}",
         r"\fancyfoot[C]{\small\thepage}",
         r"\renewcommand{\headrulewidth}{0.4pt}",
         r"\renewcommand{\footrulewidth}{0pt}",
@@ -294,7 +307,12 @@ def renderizar_latex(
         elif isinstance(nodo, ir_mod.EncabezadoIR):
             cmd = sec_cmds.get(min(max(nodo.nivel, 1), 5), "section")
             crit_com = f" % criterios: {', '.join(nodo.criterios)}" if nodo.criterios else ""
-            cuerpo.append(f"\\{cmd}{{{escapar_latex(nodo.texto)}}}{crit_com}")
+            texto_sec = (
+                _RE_PREFIJO_NUM_SECCION.sub("", nodo.texto).strip() or nodo.texto
+                if nodo.nivel <= 3
+                else nodo.texto
+            )
+            cuerpo.append(f"\\{cmd}{{{escapar_latex(texto_sec)}}}{crit_com}")
         elif isinstance(nodo, ir_mod.ParrafoIR):
             cuerpo.append(_formatear_inline_latex(nodo.texto, claves_validas, estilo_c) + "\n")
         elif isinstance(nodo, ir_mod.CitaBloqueIR):
@@ -321,9 +339,12 @@ def renderizar_latex(
         elif isinstance(nodo, ir_mod.TablaIR):
             ncols = len(nodo.encabezados)
             spec = "l" * ncols
+            entorno_tbl = "table*" if (es_dos_col and ncols >= 4) else "table"
             cuerpo.extend([
-                r"\begin{table}[htbp]",
+                f"\\begin{{{entorno_tbl}}}[htbp]",
                 r"\centering",
+                r"\small",
+                r"\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%",
                 f"\\begin{{tabular}}{{{spec}}}",
                 r"\toprule",
                 " & ".join(
@@ -335,7 +356,7 @@ def renderizar_latex(
                 cuerpo.append(
                     " & ".join(_formatear_inline_latex(c, claves_validas, estilo_c) for c in fila) + r" \\"
                 )
-            cuerpo.extend([r"\bottomrule", r"\end{tabular}", r"\end{table}"])
+            cuerpo.extend([r"\bottomrule", r"\end{tabular}%", "}", f"\\end{{{entorno_tbl}}}"])
         elif isinstance(nodo, ir_mod.FiguraIR):
             pie_tex = _formatear_inline_latex(nodo.pie or nodo.alt, claves_validas, estilo_c)
             ruta_tex = nodo.ruta.replace("\\", "/")

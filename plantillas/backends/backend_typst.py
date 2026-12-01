@@ -43,6 +43,15 @@ class ResultadoTypst:
 _RE_TYPST_ESPECIALES = re.compile(r"(//|/\*|[\\#$*_<>@`\[\]~])")
 
 
+def _truncar_titulo_cabecera(titulo: str, max_chars: int = 72) -> str:
+    """Acorta un título en límite de palabra para el encabezado corriente sin cortar tokens."""
+    txt = titulo.strip()
+    if len(txt) <= max_chars:
+        return txt
+    corte = txt[: max_chars - 1].rsplit(" ", 1)[0].rstrip(" ,;:-([")
+    return (corte or txt[: max_chars - 1]) + "..."
+
+
 def escapar_typst(texto: str) -> str:
     """Escapa caracteres de marcado y comentarios de Typst en prosa en un solo pase."""
     def _reemplazar(m: re.Match[str]) -> str:
@@ -177,7 +186,7 @@ def renderizar_typst(
     enlaces = ir_mod.normalizar_lista_str(meta.get("enlaces"))
     contacto = str(meta.get("contacto") or "").strip()
 
-    titulo_hdr_esc = escapar_typst(titulo_str[:80])
+    titulo_hdr_esc = escapar_typst(_truncar_titulo_cabecera(titulo_str, max_chars=72))
 
     if es_apa:
         page_setup = [
@@ -297,7 +306,15 @@ def renderizar_typst(
             lineas.append(f"{valla}{lang}\n{nodo.codigo}\n{valla}\n")
         elif isinstance(nodo, ir_mod.EcuacionIR):
             eq_typ = _latex_math_a_typst(nodo.expresion)
-            lineas.append(f"$ {eq_typ} $\n")
+            max_eq = 48 if es_dos_col else 82
+            if len(eq_typ) > max_eq and " \\ " not in eq_typ:
+                partes_eq = omml.dividir_formula_larga(eq_typ, max_long=max_eq)
+                if len(partes_eq) > 1:
+                    eq_typ = " \\ ".join(partes_eq)
+            if es_dos_col:
+                lineas.append(f"#text(size: 8.5pt)[$ {eq_typ} $]\n")
+            else:
+                lineas.append(f"$ {eq_typ} $\n")
             if nodo.leyenda:
                 lineas.append(f"#align(center)[#text(size: 8.5pt, fill: luma(110))[_{escapar_typst(nodo.leyenda)}_]]\n")
         elif isinstance(nodo, ir_mod.TablaIR):
@@ -309,15 +326,28 @@ def renderizar_typst(
                 "  " + ", ".join(f"[{_formatear_inline_typst(c, claves_validas)}]" for c in fila) + ","
                 for fila in nodo.filas
             ]
-            lineas.extend([
-                f"#table(columns: {ncols}, stroke: none, inset: 6pt,",
+            inset_tbl = "4pt" if ncols >= 4 else "6pt"
+            tbl_lineas = [
+                f"#table(columns: {ncols}, stroke: none, inset: {inset_tbl},",
                 "  table.hline(stroke: 1pt),",
                 f"  table.header({celdas_hdr}),",
                 "  table.hline(stroke: 0.6pt),",
                 *filas_typ,
                 "  table.hline(stroke: 1pt),",
-                ")\n",
-            ])
+                ")",
+            ]
+            tbl_bloque = "\n".join(tbl_lineas)
+            if es_dos_col and ncols >= 4:
+                lineas.append(
+                    '#place(top + center, scope: "parent", float: true)[\n'
+                    "  #set text(size: 8pt)\n"
+                    f"  {tbl_bloque}\n"
+                    "]\n"
+                )
+            elif ncols >= 4:
+                lineas.append(f"#block(width: 100%)[\n  #set text(size: 8.5pt)\n  {tbl_bloque}\n]\n")
+            else:
+                lineas.append(tbl_bloque + "\n")
         elif isinstance(nodo, ir_mod.FiguraIR):
             pie_t = _formatear_inline_typst(nodo.pie or nodo.alt, claves_validas)
             ruta_typ = nodo.ruta.replace("\\", "/").replace('"', '\\"')
