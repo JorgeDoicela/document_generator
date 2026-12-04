@@ -944,8 +944,9 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
 
     autor_metadata = ", ".join(lista_integrantes) if lista_integrantes else (grupo or "Estudiante")
 
-    tema_solicitado = _resolver_tema_solicitado(formato, fmt_tarea, cfg_actual, fmt_materia=fmt_materia)
-    usar_tematico = bool(tema_solicitado) and tema_solicitado.lower() not in ("apa7", "apa", "por defecto", "default")
+    es_objeto_tema = hasattr(formato, "fuente") and hasattr(formato, "rgb_primario")
+    tema_solicitado = "" if es_objeto_tema else _resolver_tema_solicitado(formato, fmt_tarea, cfg_actual, fmt_materia=fmt_materia)
+    usar_tematico = es_objeto_tema or (bool(tema_solicitado) and tema_solicitado.lower() not in ("apa7", "apa", "por defecto", "default"))
 
     if usar_tematico:
         doc = Document()
@@ -958,7 +959,7 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
             from . import bloques as bloques_mod
             from . import formato_institucional as fmt_inst
 
-        tema_obj = temas_mod.cargar_tema(tema_solicitado)
+        tema_obj = temas_mod.cargar_tema(formato if es_objeto_tema else tema_solicitado)
         _estilos(doc, tema=tema_obj)
         fmt_inst.aplicar_portada(
             doc,
