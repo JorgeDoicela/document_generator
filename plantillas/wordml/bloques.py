@@ -189,11 +189,23 @@ def parrafo_estructurado(
             pf.space_before = Pt(4)
             pf.space_after = Pt(2)
         else:
-            p.alignment = alineacion or WD_ALIGN_PARAGRAPH.JUSTIFY
+            if alineacion is not None:
+                p.alignment = alineacion
+            else:
+                meta_doc = getattr(doc, "_rubric_driven", None)
+                tema_doc = meta_doc.get("tema") if isinstance(meta_doc, dict) else None
+                if tema_doc is not None and getattr(tema_doc, "alineacion_cuerpo", "justify") == "left":
+                    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                else:
+                    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             pf.space_before = Pt(antes if idx == 0 else 2)
             pf.space_after = Pt(despues if idx == len(lineas) - 1 else 3)
+            pf.widow_control = True
             if sangria:
-                pf.first_line_indent = Inches(0.4)
+                meta_doc = getattr(doc, "_rubric_driven", None)
+                tema_doc = meta_doc.get("tema") if isinstance(meta_doc, dict) else None
+                s_in = float(getattr(tema_doc, "sangria_pulgadas", 0.5)) if tema_doc is not None else 0.5
+                pf.first_line_indent = Inches(s_in)
 
         agregar_texto_enriquecido(
             p,

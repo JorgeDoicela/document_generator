@@ -130,14 +130,17 @@ def generar_preview_tema(
     )
 
     if t.estilo_portada != "articulo":
-        bloques.resumen_ejecutivo(
-            doc,
-            texto_resumen,
-            palabras_clave=kw_resumen,
-            fuente=t.fuente,
-            tamano=max(t.tamano_cuerpo - 0.5, 9.5),
-            color_titulo=t.rgb_primario(),
-        )
+        if t.norma_apa7 or t.nombre == "apa7":
+            apa_docx.resumen_apa(doc, texto_resumen, palabras_clave=kw_resumen)
+        else:
+            bloques.resumen_ejecutivo(
+                doc,
+                texto_resumen,
+                palabras_clave=kw_resumen,
+                fuente=t.fuente,
+                tamano=max(t.tamano_cuerpo - 0.5, 9.5),
+                color_titulo=t.rgb_primario(),
+            )
 
     apa_docx.titulo(doc, "1. Parámetros de Identidad del Tema", nivel=1)
     apa_docx.parrafo(

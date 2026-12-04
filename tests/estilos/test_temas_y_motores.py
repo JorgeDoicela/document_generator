@@ -1250,6 +1250,162 @@ class TestRegresionesTipograficasYTemas(unittest.TestCase):
             self.assertGreater(b_c, 20)
             self.assertGreater(r_c, 200)
 
+    def test_tema_institucional_con_norma_apa7_estricta(self):
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.shared import Pt, RGBColor
+
+        from plantillas import apa_docx
+
+        tema_apa_inst = temas.TemaDocumental(
+            nombre="inst_apa7_test",
+            fuente="Times New Roman",
+            tamano_cuerpo=12.0,
+            tamano_h1=12.0,
+            tamano_h2=12.0,
+            tamano_h3=12.0,
+            interlineado=2.0,
+            espacio_despues=0.0,
+            sangria_primera_linea=True,
+            sangria_pulgadas=0.5,
+            alineacion_cuerpo="left",
+            h1_centrado=True,
+            h1_color_primario=False,
+            norma_apa7=True,
+            color_primario=(233, 0, 41),
+            color_texto=(0, 0, 0),
+            estilo_tabla="apa",
+            estilo_encabezado="acento_derecho",
+            mostrar_encabezado_en_portada=True,
+        )
+        doc = inst.nuevo_documento_tematico(
+            titulo="Tarea APA 7 Institucional",
+            subtitulo="Representación del Conocimiento",
+            tema=tema_apa_inst,
+            integrantes=["Ana Pérez"],
+            unidad="Unidad 1",
+            tipo_actividad="Actividades de aprendizaje",
+        )
+        p_h1 = inst.titulo_seccion(doc, "Marco Teórico", nivel=1, criterios="C1")
+        p_h4 = inst.titulo_seccion(doc, "Subsección nivel cuatro", nivel=4)
+        p_h5 = inst.titulo_seccion(doc, "Subsección nivel cinco", nivel=5)
+        p_txt = apa_docx.parrafo(doc, "Párrafo académico con sangría APA 7 y alineación izquierda.")
+
+        # H1 centrado en negro (no rojo primario), sin espacio extra bajo doble espacio
+        self.assertEqual(p_h1.alignment, WD_ALIGN_PARAGRAPH.CENTER)
+        self.assertEqual(p_h1.runs[0].font.color.rgb, RGBColor(0, 0, 0))
+        self.assertEqual(p_h1.paragraph_format.space_before, Pt(0))
+        self.assertEqual(p_h1.paragraph_format.space_after, Pt(0))
+
+        # Niveles 4 y 5 con sangría 0.5" y punto final
+        self.assertTrue(p_h4.text.endswith("."))
+        self.assertAlmostEqual(p_h4.paragraph_format.first_line_indent.inches, 0.5, places=2)
+        self.assertTrue(p_h5.text.endswith("."))
+        self.assertTrue(bool(p_h5.runs[0].italic))
+        self.assertAlmostEqual(p_h5.paragraph_format.first_line_indent.inches, 0.5, places=2)
+
+        # Párrafo con sangría 0.5", alineación izquierda y doble espacio
+        self.assertEqual(p_txt.alignment, WD_ALIGN_PARAGRAPH.LEFT)
+        self.assertAlmostEqual(p_txt.paragraph_format.first_line_indent.inches, 0.5, places=2)
+        self.assertEqual(p_txt.paragraph_format.line_spacing, 2.0)
+
+        # Identidad institucional preservada en encabezado (barra carmesí #E90029)
+        self.assertIn('w:fill="E90029"', doc.sections[0].header._element.xml)
+
+    def test_extractor_pdf_universal_vectores_sin_imagenes_portada_centrada_y_linea_inferior(self):
+        import pymupdf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            src_pdf = tmp_p / "informe_corporativo_vectorial.pdf"
+            pdf = pymupdf.open()
+
+            # Arquetipo 1: Informe corporativo verde con portada centrada, línea inferior en header
+            # y banda vectorial en el pie (cero imágenes raster en todo el PDF)
+            for idx in range(2):
+                p = pdf.new_page(width=612.0, height=792.0)  # US Letter
+                shape = p.new_shape()
+                # Filete horizontal verde en encabezado
+                shape.draw_rect(pymupdf.Rect(72, 48, 540, 50))
+                shape.finish(fill=(0.06, 0.45, 0.28), color=(0.06, 0.45, 0.28))
+                # Banda vectorial inferior corporativa
+                shape.draw_rect(pymupdf.Rect(72, 740, 540, 764))
+                shape.finish(fill=(0.06, 0.45, 0.28), color=(0.06, 0.45, 0.28))
+                shape.commit()
+
+                if idx == 0:
+                    p.insert_text((210, 320), "INFORME ANUAL 2026", fontsize=20, fontname="hebo", color=(0.06, 0.45, 0.28))
+                    p.insert_text((230, 360), "Dirección Técnica", fontsize=12, fontname="helv", color=(0.4, 0.4, 0.4))
+                else:
+                    p.insert_text((72, 34), "Informe Técnico Corporativo", fontsize=9, fontname="helv", color=(0.4, 0.4, 0.4))
+                    p.insert_textbox(
+                        pymupdf.Rect(72, 100, 540, 260),
+                        "Texto de cuerpo corporativo sin imágenes raster para validar la extracción "
+                        "universal de encabezados con línea inferior, banda vectorial de pie de página "
+                        "y detección automática de portada centrada.",
+                        fontsize=11,
+                        fontname="helv",
+                        color=(0.1, 0.1, 0.1),
+                    )
+            pdf.save(str(src_pdf))
+            pdf.close()
+
+            res = extractor_tema.extraer_tema(src_pdf, nombre="corp-verde", destino=tmp_p / "out_corp")
+            self.assertEqual(res.tema.estilo_encabezado, "linea_inferior")
+            self.assertEqual(res.tema.alineacion_portada, "center")
+            self.assertEqual(res.tema.imagen_pie, "footer.png")
+            self.assertTrue((tmp_p / "out_corp" / "footer.png").is_file())
+            self.assertTrue(res.tema.mostrar_pie_en_portada)
+            r_c, g_c, b_c = res.tema.color_primario
+            self.assertGreater(g_c, r_c)
+            self.assertGreater(g_c, 90)
+
+            # Roundtrip con portada centrada y encabezado linea_inferior
+            doc_rep = inst.nuevo_documento_tematico(
+                titulo="Reporte Replicado",
+                subtitulo="Área Técnica",
+                tema=res.ruta_json,
+                integrantes=["Ana Pérez"],
+            )
+            self.assertIn("pBdr", doc_rep.sections[0].header._element.xml)
+            self.assertIn("graphicData", doc_rep.sections[0].footer._element.xml)
+
+    def test_extractor_docx_universal_portada_izquierda_y_color_de_tabla(self):
+        from docx import Document
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            src_docx = tmp_p / "rfc_izquierda.docx"
+            doc = Document()
+
+            p_tit = doc.add_paragraph("RFC-042: Arquitectura Distribuida")
+            p_tit.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            p_sub = doc.add_paragraph("Ingeniería de Plataforma")
+            p_sub.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            doc.add_page_break()
+
+            p_body = doc.add_paragraph(
+                "Este párrafo de especificación técnica supera los sesenta caracteres y usa alineación "
+                "a la izquierda para comprobar la inferencia automática de alineacion_cuerpo en DOCX."
+            )
+            p_body.alignment = WD_ALIGN_PARAGRAPH.LEFT
+
+            tbl = doc.add_table(rows=2, cols=2)
+            for celda in tbl.rows[0].cells:
+                shd = OxmlElement("w:shd")
+                shd.set(qn("w:val"), "clear")
+                shd.set(qn("w:fill"), "2B579A")
+                celda._tc.get_or_add_tcPr().append(shd)
+                celda.text = "Col"
+            doc.save(str(src_docx))
+
+            res = extractor_tema.extraer_tema_desde_docx(src_docx, nombre="rfc-izq", destino=tmp_p / "out_rfc")
+            self.assertEqual(res.tema.alineacion_portada, "left")
+            self.assertEqual(res.tema.alineacion_cuerpo, "left")
+            self.assertEqual(res.tema.color_primario, (43, 87, 154))
+
 
 if __name__ == "__main__":
     unittest.main()

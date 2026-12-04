@@ -67,6 +67,75 @@ def _es_color_acento(hex_color: str) -> bool:
     return True
 
 
+def _es_gris_secundario(hex_color: str) -> bool:
+    """Devuelve True si el color es un gris medio apto para texto secundario/subtítulos."""
+    h = hex_color.lstrip("#").upper()
+    if len(h) != 6 or not re.fullmatch(r"[0-9A-F]{6}", h):
+        return False
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    mx, mn = max(r, g, b), min(r, g, b)
+    return 65 <= mn and mx <= 150 and (mx - mn) <= 22
+
+
+def _inferir_norma_apa7(
+    *,
+    ancho_pagina: float,
+    alto_pagina: float,
+    interlineado: float,
+    sangria_primera_linea: bool,
+    estilo_tabla: str,
+    estilo_portada: str,
+) -> bool:
+    """Infiere si el documento extraído sigue el estándar APA 7.a edición en su cuerpo."""
+    es_letter = abs(ancho_pagina - 8.5) <= 0.05 and abs(alto_pagina - 11.0) <= 0.05
+    return (
+        es_letter
+        and estilo_portada == "portada"
+        and interlineado >= 1.85
+        and sangria_primera_linea
+        and estilo_tabla == "apa"
+    )
+
+
+def _extraer_colores_estructurales_docx(doc: Any) -> Tuple[Optional[str], Optional[str]]:
+    """Extrae color acento desde cabeceras de tabla (w:shd) y desde word/theme/theme1.xml (<a:accent1>)."""
+    colores_tabla: Counter[str] = Counter()
+    for tbl in doc.tables[:8]:
+        if not tbl.rows:
+            continue
+        for celda in tbl.rows[0].cells[:6]:
+            tc_pr = celda._tc.tcPr
+            if tc_pr is None:
+                continue
+            shd = tc_pr.find(qn("w:shd"))
+            if shd is None:
+                continue
+            fill = str(shd.get(qn("w:fill"), "")).strip().lstrip("#").upper()
+            if len(fill) == 6 and _es_color_acento(f"#{fill}"):
+                colores_tabla[f"#{fill}"] += 1
+    color_tabla = colores_tabla.most_common(1)[0][0] if colores_tabla else None
+
+    color_theme: Optional[str] = None
+    try:
+        from lxml import etree
+
+        for rel in doc.part.rels.values():
+            if "theme" in str(rel.reltype).lower():
+                blob = getattr(rel.target_part, "blob", None)
+                if not blob:
+                    continue
+                root = etree.fromstring(blob)
+                accent1 = root.find(f".//{{{_A_NS}}}accent1/{{{_A_NS}}}srgbClr")
+                if accent1 is not None:
+                    val = str(accent1.get("val", "")).strip().upper()
+                    if len(val) == 6 and _es_color_acento(f"#{val}"):
+                        color_theme = f"#{val}"
+                        break
+    except Exception:
+        pass
+    return color_tabla, color_theme
+
+
 def _color_hex_de_font(font: Any) -> Optional[str]:
     if font is None or font.color is None:
         return None
@@ -252,17 +321,26 @@ def extraer_tema_desde_docx(
     tams_runs: Counter[float] = Counter()
     interlineados_p: Counter[float] = Counter()
     colores_acento: Counter[str] = Counter()
+    colores_texto_oscuro: Counter[str] = Counter()
+    colores_secundarios: Counter[str] = Counter()
+    alineaciones_cuerpo: Counter[str] = Counter()
     h1_centrado = False
     sangria_primera_linea = False
 
     for p in doc.paragraphs[:120]:
         st_name = p.style.name if p.style else ""
+        txt_p = p.text.strip()
         if st_name == "Heading 1" and p.alignment == WD_ALIGN_PARAGRAPH.CENTER:
             h1_centrado = True
         if p.paragraph_format and isinstance(p.paragraph_format.line_spacing, (int, float)):
             ls_p = float(p.paragraph_format.line_spacing)
-            if 0.9 <= ls_p <= 2.5 and p.text.strip():
+            if 0.9 <= ls_p <= 2.5 and txt_p:
                 interlineados_p[round(ls_p, 2)] += 1
+        if st_name == "Normal" and len(txt_p) >= 60:
+            if p.alignment == WD_ALIGN_PARAGRAPH.LEFT:
+                alineaciones_cuerpo["left"] += 1
+            elif p.alignment == WD_ALIGN_PARAGRAPH.JUSTIFY:
+                alineaciones_cuerpo["justify"] += 1
         if (
             st_name == "Normal"
             and p.paragraph_format
@@ -282,10 +360,16 @@ def extraer_tema_desde_docx(
             if tam_r and 8.5 <= tam_r <= 13.0:
                 tams_runs[tam_r] += peso
             col_r = _color_hex_de_font(r.font)
-            if col_r and _es_color_acento(col_r):
-                # Priorizar colores en títulos o textos destacados
-                boost = 5 if (st_name.startswith("Heading") or (tam_r and tam_r >= 13.0) or r.bold) else 1
-                colores_acento[col_r] += boost
+            if col_r:
+                if _es_color_acento(col_r):
+                    boost = 5 if (st_name.startswith("Heading") or (tam_r and tam_r >= 13.0) or r.bold) else 1
+                    colores_acento[col_r] += boost
+                elif _es_gris_secundario(col_r):
+                    colores_secundarios[col_r] += peso
+                else:
+                    h_c = col_r.lstrip("#")
+                    if len(h_c) == 6 and max(int(h_c[0:2], 16), int(h_c[2:4], 16), int(h_c[4:6], 16)) <= 65:
+                        colores_texto_oscuro[col_r] += peso
 
     fuente = fuentes_runs.most_common(1)[0][0] if fuentes_runs else (fuente_normal or "Arial")
     tam_cuerpo = tams_runs.most_common(1)[0][0] if tams_runs else (tam_normal or 11.0)
@@ -294,23 +378,36 @@ def extraer_tema_desde_docx(
         if interlineado_normal is not None
         else (interlineados_p.most_common(1)[0][0] if interlineados_p else 1.15)
     )
+    alineacion_cuerpo = alineaciones_cuerpo.most_common(1)[0][0] if alineaciones_cuerpo else "justify"
     detalles.append(f"Tipografía cuerpo: {fuente} {tam_cuerpo} pt (interlineado {interlineado})")
 
     # 3. Color primario y tamaños de encabezados
-    # Priorizar colores de acento usados realmente en los runs (títulos/portada)
-    # sobre el color heredado del estilo Heading 1 por defecto de Word (#365F91 / #2F5496).
-    color_primario = colores_acento.most_common(1)[0][0] if colores_acento else "#1B365D"
+    # Cascada: runs acento -> sombreado cabecera de tabla -> Heading 1 -> theme1.xml -> imágenes -> defecto
+    color_tabla_docx, color_theme_docx = _extraer_colores_estructurales_docx(doc)
+    color_primario_origen = "defecto"
+    if colores_acento:
+        color_primario = colores_acento.most_common(1)[0][0]
+        color_primario_origen = "texto"
+    elif color_tabla_docx:
+        color_primario = color_tabla_docx
+        color_primario_origen = "tabla"
+    else:
+        color_primario = "#1B365D"
     tam_h1, tam_h2, tam_h3 = max(tam_cuerpo + 2.0, 12.0), max(tam_cuerpo + 0.5, 11.0), tam_cuerpo
     try:
         h1 = doc.styles["Heading 1"]
         col_h1 = _color_hex_de_font(h1.font)
-        if not colores_acento and col_h1 and _es_color_acento(col_h1):
+        if color_primario_origen == "defecto" and col_h1 and _es_color_acento(col_h1):
             color_primario = col_h1
+            color_primario_origen = "Heading 1"
         tam_h1 = _tamano_pt(h1.font.size) or tam_h1
         if h1.paragraph_format and h1.paragraph_format.alignment == WD_ALIGN_PARAGRAPH.CENTER:
             h1_centrado = True
     except KeyError:
         pass
+    if color_primario_origen == "defecto" and color_theme_docx:
+        color_primario = color_theme_docx
+        color_primario_origen = "tema Office"
     try:
         tam_h2 = _tamano_pt(doc.styles["Heading 2"].font.size) or tam_h2
     except KeyError:
@@ -367,10 +464,11 @@ def extraer_tema_desde_docx(
             if txt_ftr and not txt_ftr.isdigit():
                 pie_texto = txt_ftr[:120]
 
-    # 6. Imágenes de portada y detección de estilo de portada (portada aparte vs artículo directo)
+    # 6. Imágenes de portada, alineación y detección de estilo de portada (portada aparte vs artículo directo)
     logo_portada: Optional[str] = None
     banner_inferior: Optional[str] = None
     imgs_portada: List[Tuple[bytes, str]] = []
+    alins_portada: Counter[str] = Counter()
     bloques_portada = 0
     tiene_salto_portada = False
     heading_antes_salto = False
@@ -386,12 +484,20 @@ def extraer_tema_desde_docx(
                 st_val = (p_st.get(qn("w:val"), "") if p_st is not None else "").lower()
                 if st_val.startswith(("heading", "titulo", "título")) and not tiene_salto_portada:
                     heading_antes_salto = True
+                txt_child = "".join(child.itertext()).strip()
+                if txt_child and p_pr is not None:
+                    jc_el = p_pr.find(qn("w:jc"))
+                    jc_val = (jc_el.get(qn("w:val"), "") if jc_el is not None else "").lower()
+                    if jc_val in ("center", "right", "left"):
+                        alins_portada[jc_val] += 1
                 if _es_salto_pagina_xml(child):
                     tiene_salto_portada = True
                     break
 
     estilo_portada = "articulo" if (heading_antes_salto and not tiene_salto_portada) else "portada"
-    detalles.append(f"Estilo de portada inferido: {estilo_portada}")
+    alineacion_portada = alins_portada.most_common(1)[0][0] if alins_portada else "right"
+    mostrar_encabezado_en_portada = bool(imagen_encabezado and not sec.different_first_page_header_footer)
+    detalles.append(f"Estilo de portada inferido: {estilo_portada} (alineación: {alineacion_portada})")
 
     if len(imgs_portada) == 1:
         blob, ext = imgs_portada[0]
@@ -423,10 +529,27 @@ def extraer_tema_desde_docx(
         imagenes_extraidas.append(dest_bot)
         detalles.append(f"Banner inferior extraído: {dest_bot.name}")
 
+    if color_primario_origen == "defecto" and imagenes_extraidas:
+        col_img_docx = _color_dominante_acento_en_imagenes(imagenes_extraidas)
+        if col_img_docx:
+            color_primario = col_img_docx
+            color_primario_origen = "identidad gráfica"
+
+    color_texto_docx = colores_texto_oscuro.most_common(1)[0][0] if colores_texto_oscuro else "#141414"
+    color_secundario_docx = colores_secundarios.most_common(1)[0][0] if colores_secundarios else "#69737D"
+    norma_apa7_docx = _inferir_norma_apa7(
+        ancho_pagina=ancho_pagina,
+        alto_pagina=alto_pagina,
+        interlineado=interlineado,
+        sangria_primera_linea=sangria_primera_linea,
+        estilo_tabla=estilo_tabla,
+        estilo_portada=estilo_portada,
+    )
+
     # 7. Escribir theme.json y cargar como TemaDocumental validado
     datos_json = {
         "nombre": slug,
-        "hereda": "apa7",
+        "hereda": "paper" if estilo_portada == "articulo" else "apa7",
         "descripcion": f"Tema extraído automáticamente desde {archivo.name}.",
         "fuente": fuente,
         "tamano_cuerpo": tam_cuerpo,
@@ -436,7 +559,9 @@ def extraer_tema_desde_docx(
         "interlineado": interlineado,
         "espacio_despues": espacio_despues,
         "sangria_primera_linea": sangria_primera_linea,
+        "alineacion_cuerpo": alineacion_cuerpo,
         "h1_centrado": h1_centrado,
+        "norma_apa7": norma_apa7_docx,
         "margen_sup": margen_sup,
         "margen_inf": margen_inf,
         "margen_izq": margen_izq,
@@ -444,9 +569,10 @@ def extraer_tema_desde_docx(
         "ancho_pagina": ancho_pagina,
         "alto_pagina": alto_pagina,
         "estilo_portada": estilo_portada,
+        "alineacion_portada": alineacion_portada,
         "color_primario": color_primario,
-        "color_texto": "#141414",
-        "color_secundario": "#69737D",
+        "color_texto": color_texto_docx,
+        "color_secundario": color_secundario_docx,
         "estilo_tabla": estilo_tabla,
         "encabezado_texto": encabezado_texto,
         "pie_texto": pie_texto,
@@ -454,6 +580,7 @@ def extraer_tema_desde_docx(
         "banner_inferior": banner_inferior,
         "imagen_encabezado": imagen_encabezado,
         "imagen_pie": imagen_pie,
+        "mostrar_encabezado_en_portada": mostrar_encabezado_en_portada,
         "mostrar_pie_en_portada": mostrar_pie_en_portada,
     }
     ruta_json = carpeta_tema / "theme.json"
@@ -674,6 +801,111 @@ def _es_texto_numero_pagina(texto: str) -> bool:
     return bool(re.fullmatch(r"(?:p[aá]g(?:ina)?\.?\s*)?\d+(?:\s*(?:de|/)\s*\d+)?", limpio, re.IGNORECASE))
 
 
+def _detectar_vectores_recurrentes_hf(
+    paginas_muestra: List[Any],
+    indices_muestra: List[int],
+    min_reps: int,
+    w_pt: float,
+    h_pt: float,
+) -> dict[str, Any]:
+    """Detecta elementos vectoriales recurrentes en encabezado y pie de página (sin imágenes raster).
+
+    Identifica:
+      - `estilo_encabezado`: "acento_derecho" (franja vertical coloreada a la derecha) o
+        "linea_inferior" (filete horizontal a todo lo ancho).
+      - `hdr_clip_rect`: bbox de membrete vectorial complejo para renderizar a 300 DPI.
+      - `ftr_clip_rect`: bbox de banda/pie vectorial complejo para renderizar a 300 DPI.
+      - `hdr_en_p0` / `ftr_en_p0`: si el elemento vectorial aparece también en la portada.
+    """
+    hdr_buckets: dict[Tuple[int, int, int, int], List[Tuple[int, Any, bool]]] = {}
+    ftr_buckets: dict[Tuple[int, int, int, int], List[Tuple[int, Any, bool]]] = {}
+
+    for idx_lista, page in enumerate(paginas_muestra):
+        idx_pag = indices_muestra[idx_lista]
+        for d in page.get_drawings():
+            rect = d.get("rect")
+            if rect is None:
+                continue
+            rw, rh = float(rect.width), float(rect.height)
+            if rw < 2.0 and rh < 2.0:
+                continue
+            # Ignorar fondos de página completa
+            if rw > w_pt * 0.96 and rh > h_pt * 0.85:
+                continue
+            tiene_color = False
+            for kcol in ("fill", "color"):
+                c = d.get(kcol)
+                if c and len(c) == 3:
+                    hx = "#{:02X}{:02X}{:02X}".format(
+                        int(round(c[0] * 255)), int(round(c[1] * 255)), int(round(c[2] * 255))
+                    )
+                    if _es_color_acento(hx):
+                        tiene_color = True
+                        break
+            # Cuantizar bbox a 4 pt para agrupar dibujos recurrentes entre páginas
+            clave = (
+                int(round(rect.x0 / 4.0)),
+                int(round(rect.y0 / 4.0)),
+                int(round(rect.x1 / 4.0)),
+                int(round(rect.y1 / 4.0)),
+            )
+            if rect.y1 <= h_pt * 0.14:
+                hdr_buckets.setdefault(clave, []).append((idx_pag, rect, tiene_color))
+            elif rect.y0 >= h_pt * 0.86:
+                ftr_buckets.setdefault(clave, []).append((idx_pag, rect, tiene_color))
+
+    estilo_encabezado = "default"
+    hdr_rects_rec: List[Any] = []
+    hdr_en_p0 = False
+    for occs in hdr_buckets.values():
+        pags = {p for p, _, _ in occs}
+        if len(pags) < min_reps:
+            continue
+        r = occs[0][1]
+        coloreado = any(c for _, _, c in occs)
+        if 0 in pags:
+            hdr_en_p0 = True
+        # Franja vertical coloreada en esquina superior derecha -> acento_derecho
+        if coloreado and 4.0 <= r.width <= 26.0 and r.height >= 24.0 and r.x0 >= w_pt * 0.78:
+            estilo_encabezado = "acento_derecho"
+        # Línea horizontal fina en encabezado -> linea_inferior
+        elif r.width >= w_pt * 0.50 and r.height <= 4.5 and estilo_encabezado == "default":
+            estilo_encabezado = "linea_inferior"
+        elif coloreado and r.width >= 36.0 and r.height >= 12.0:
+            hdr_rects_rec.append(r)
+
+    ftr_rects_rec: List[Any] = []
+    ftr_en_p0 = False
+    for occs in ftr_buckets.values():
+        pags = {p for p, _, _ in occs}
+        if len(pags) < min_reps:
+            continue
+        r = occs[0][1]
+        coloreado = any(c for _, _, c in occs)
+        if coloreado and r.width >= 100.0 and r.height >= 12.0:
+            ftr_rects_rec.append(r)
+            if 0 in pags:
+                ftr_en_p0 = True
+
+    def _unir(rects: List[Any]) -> Optional[Tuple[float, float, float, float]]:
+        if not rects:
+            return None
+        return (
+            min(float(r.x0) for r in rects),
+            min(float(r.y0) for r in rects),
+            max(float(r.x1) for r in rects),
+            max(float(r.y1) for r in rects),
+        )
+
+    return {
+        "estilo_encabezado": estilo_encabezado,
+        "hdr_clip": _unir(hdr_rects_rec),
+        "ftr_clip": _unir(ftr_rects_rec),
+        "hdr_en_p0": hdr_en_p0,
+        "ftr_en_p0": ftr_en_p0,
+    }
+
+
 def extraer_tema_desde_pdf(
     ruta_pdf: Path | str,
     nombre: Optional[str] = None,
@@ -739,11 +971,15 @@ def extraer_tema_desde_pdf(
         colores_acento_texto: Counter[str] = Counter()
         colores_acento_vector: Counter[str] = Counter()
         colores_texto_oscuro: Counter[str] = Counter()
+        colores_secundarios: Counter[str] = Counter()
         tams_headings: List[float] = []
         headings_centrados = 0
         headings_totales = 0
         parrafos_multilinea_cuerpo = 0
         parrafos_con_sangria = 0
+        parrafos_justificados = 0
+        parrafos_izquierda = 0
+        alins_portada_pdf: Counter[str] = Counter()
         ratios_interlineado: List[float] = []
 
         xs0_cuerpo: List[float] = []
@@ -801,7 +1037,7 @@ def extraer_tema_desde_pdf(
                         footers_txt[texto_bloque[:120]] += 1
                     continue
 
-                # Contar densidad de cuerpo en pág. 1 para inferir portada vs artículo
+                # Contar densidad de cuerpo y alineación en pág. 1 para inferir portada vs artículo
                 if idx_pag == 0:
                     tam_max_b = max(
                         (float(s.get("size", 0.0)) for ln in lineas for s in ln.get("spans", [])),
@@ -811,6 +1047,16 @@ def extraer_tema_desde_pdf(
                         chars_cuerpo_p1 += len(texto_bloque)
                         if len(texto_bloque) >= 120:
                             bloques_largos_p1 += 1
+                    # Inferir alineación de portada según posición horizontal de bloques significativos
+                    if len(texto_bloque) >= 4 and (bx1 - bx0) < pw * 0.78:
+                        margen_i = bx0
+                        margen_d = pw - bx1
+                        if abs(margen_i - margen_d) <= 28.0:
+                            alins_portada_pdf["center"] += 1
+                        elif margen_d + 24.0 < margen_i:
+                            alins_portada_pdf["right"] += 1
+                        else:
+                            alins_portada_pdf["left"] += 1
 
                 # Recopilar márgenes en páginas interiores
                 if es_interior and len(texto_bloque) >= 20:
@@ -819,7 +1065,7 @@ def extraer_tema_desde_pdf(
                     ys0_cuerpo.append(by0)
                     ys1_cuerpo.append(by1)
 
-                # Detectar sangría de primera línea de forma estadística en párrafos reales de cuerpo
+                # Detectar sangría de primera línea y alineación (justify vs left) en párrafos de cuerpo
                 if es_interior and len(lineas) >= 3 and (bx1 - bx0) >= pw * 0.55:
                     if not re.match(r"^(?:\d+[\.\)]\s*|[•\-–—\*]\s+)", texto_bloque):
                         x_primera = lineas[0]["bbox"][0]
@@ -829,6 +1075,14 @@ def extraer_tema_desde_pdf(
                             parrafos_multilinea_cuerpo += 1
                             if 18.0 <= (x_primera - x_base) <= 50.0:
                                 parrafos_con_sangria += 1
+                            # Líneas no finales: si terminan alineadas a la derecha -> justify; si no -> left
+                            x1_no_final = [ln["bbox"][2] for ln in lineas[:-1]]
+                            if len(x1_no_final) >= 2:
+                                rango_der = max(x1_no_final) - min(x1_no_final)
+                                if rango_der <= 4.5:
+                                    parrafos_justificados += 1
+                                elif rango_der >= 10.0:
+                                    parrafos_izquierda += 1
 
                 # Muestrear spans para tipografía, colores y encabezados
                 prev_y0: Optional[float] = None
@@ -883,6 +1137,8 @@ def extraer_tema_desde_pdf(
                             r_c, g_c, b_c = (col_int >> 16) & 255, (col_int >> 8) & 255, col_int & 255
                             if max(r_c, g_c, b_c) <= 85:
                                 colores_texto_oscuro[col_hex] += peso
+                            elif _es_gris_secundario(col_hex):
+                                colores_secundarios[col_hex] += peso
 
                     # Detección de encabezados (líneas cortas con tamaño mayor o negrita destacada)
                     if es_interior and len(lineas) <= 2 and len(texto_bloque) <= 100:
@@ -1096,6 +1352,39 @@ def extraer_tema_desde_pdf(
             imagenes_extraidas.append(dest_img)
             detalles.append(f"Logo de portada extraído: {dest_img.name}")
 
+        # 4d. Fallback vectorial para encabezados y pies dibujados sin imágenes raster
+        vec_hf = _detectar_vectores_recurrentes_hf(paginas_muestra, indices_muestra, min_reps, w_pt, h_pt)
+        estilo_encabezado = str(vec_hf["estilo_encabezado"])
+        if not imagen_encabezado:
+            if estilo_encabezado in ("acento_derecho", "linea_inferior"):
+                if vec_hf["hdr_en_p0"]:
+                    mostrar_encabezado_en_portada = True
+                detalles.append(f"Estilo de encabezado vectorial detectado: {estilo_encabezado}")
+            elif vec_hf["hdr_clip"] is not None:
+                hx0, hy0, hx1, hy1 = vec_hf["hdr_clip"]
+                clip_h = pymupdf.Rect(max(0.0, hx0 - 2.0), max(0.0, hy0 - 2.0), min(w_pt, hx1 + 2.0), min(h_pt, hy1 + 2.0))
+                pix_h = p0.get_pixmap(clip=clip_h, dpi=300)
+                dest_h = carpeta_tema / "header.png"
+                pix_h.save(str(dest_h))
+                imagen_encabezado = dest_h.name
+                imagenes_extraidas.append(dest_h)
+                mostrar_encabezado_en_portada = bool(vec_hf["hdr_en_p0"])
+                detalles.append(f"Encabezado vectorial extraído a 300 DPI: {dest_h.name}")
+
+        if not imagen_pie and vec_hf["ftr_clip"] is not None:
+            fx0, fy0, fx1, fy1 = vec_hf["ftr_clip"]
+            clip_f = pymupdf.Rect(max(0.0, fx0 - 2.0), max(0.0, fy0 - 2.0), min(w_pt, fx1 + 2.0), min(h_pt, fy1 + 2.0))
+            pix_f = p0.get_pixmap(clip=clip_f, dpi=300)
+            dest_f = carpeta_tema / "footer.png"
+            pix_f.save(str(dest_f))
+            imagen_pie = dest_f.name
+            banner_inferior = banner_inferior or dest_f.name
+            imagenes_extraidas.append(dest_f)
+            mostrar_pie_en_portada = bool(vec_hf["ftr_en_p0"])
+            if margen_inf < 1.05:
+                margen_inf = 1.05
+            detalles.append(f"Pie de página vectorial extraído a 300 DPI: {dest_f.name}")
+
         # 5. Encabezado y pie textual (si no hay imagen; exigir repetición si hay >= 3 páginas)
         min_reps_txt = 2 if len(paginas_muestra) >= 3 else 1
         encabezado_texto = ""
@@ -1127,6 +1416,17 @@ def extraer_tema_desde_pdf(
         detalles.append(f"Color primario detectado ({origen_color}): {color_primario}")
 
         color_texto = colores_texto_oscuro.most_common(1)[0][0] if colores_texto_oscuro else "#141414"
+        color_secundario = colores_secundarios.most_common(1)[0][0] if colores_secundarios else "#69737D"
+        alineacion_cuerpo = "left" if parrafos_izquierda > parrafos_justificados else "justify"
+        alineacion_portada = alins_portada_pdf.most_common(1)[0][0] if alins_portada_pdf else "right"
+        norma_apa7_pdf = _inferir_norma_apa7(
+            ancho_pagina=ancho_pagina,
+            alto_pagina=alto_pagina,
+            interlineado=interlineado,
+            sangria_primera_linea=sangria_detectada,
+            estilo_tabla=estilo_tabla,
+            estilo_portada=estilo_portada,
+        )
 
     # 7. Escribir theme.json y cargar como TemaDocumental validado
     datos_json = {
@@ -1141,7 +1441,9 @@ def extraer_tema_desde_pdf(
         "interlineado": interlineado,
         "espacio_despues": espacio_despues,
         "sangria_primera_linea": sangria_detectada,
+        "alineacion_cuerpo": alineacion_cuerpo,
         "h1_centrado": h1_centrado,
+        "norma_apa7": norma_apa7_pdf,
         "margen_sup": margen_sup,
         "margen_inf": margen_inf,
         "margen_izq": margen_izq,
@@ -1149,9 +1451,11 @@ def extraer_tema_desde_pdf(
         "ancho_pagina": ancho_pagina,
         "alto_pagina": alto_pagina,
         "estilo_portada": estilo_portada,
+        "alineacion_portada": alineacion_portada,
+        "estilo_encabezado": estilo_encabezado,
         "color_primario": color_primario,
         "color_texto": color_texto,
-        "color_secundario": "#69737D",
+        "color_secundario": color_secundario,
         "estilo_tabla": estilo_tabla,
         "encabezado_texto": encabezado_texto,
         "pie_texto": pie_texto,

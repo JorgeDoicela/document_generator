@@ -135,16 +135,16 @@ def _aplicar_estilos_base(doc: Any, t: temas.TemaDocumental) -> None:
         est.font.size = Pt(tams_h[nivel])
         est.font.bold = True
         est.font.italic = nivel in (3, 5)
-        est.font.color.rgb = t.rgb_primario() if nivel == 1 else t.rgb_texto()
+        est.font.color.rgb = t.rgb_primario() if (nivel == 1 and t.h1_color_primario) else t.rgb_texto()
         _oxml.fijar_fuente_rpr(est.element.get_or_add_rPr(), t.fuente)
         pf = est.paragraph_format
         pf.alignment = WD_ALIGN_PARAGRAPH.CENTER if (nivel == 1 and t.h1_centrado) else WD_ALIGN_PARAGRAPH.LEFT
         pf.line_spacing = t.interlineado
-        pf.space_before = Pt(14 if nivel == 1 else 10)
-        pf.space_after = Pt(4)
+        pf.space_before = Pt(0) if t.norma_apa7 else Pt(14 if nivel == 1 else 10)
+        pf.space_after = Pt(0) if t.norma_apa7 else Pt(4)
         pf.keep_with_next = True
         pf.widow_control = True
-        pf.first_line_indent = Inches(0)
+        pf.first_line_indent = Inches(0.5) if (t.norma_apa7 and nivel in (4, 5)) else Inches(0)
 
     if "List Bullet" in doc.styles:
         vinietas = doc.styles["List Bullet"]
@@ -400,15 +400,21 @@ def _aplicar_encabezado_en_contenedor(
     img = imagen_header or t.resolver_activo(t.imagen_encabezado)
     if img and img.exists():
         header_p.add_run().add_picture(str(img), width=Inches(1.15))
-    elif t.encabezado_texto or (t.estilo_portada == "articulo" and titulo_corriente):
-        texto_hdr = t.encabezado_texto or (titulo_corriente or "")
+    elif t.encabezado_texto or (t.estilo_encabezado == "linea_inferior" and (encabezado_titulo or titulo_corriente)) or (t.estilo_portada == "articulo" and titulo_corriente):
+        texto_hdr = (
+            encabezado_titulo
+            if (t.estilo_encabezado == "linea_inferior" and encabezado_titulo)
+            else (t.encabezado_texto or (titulo_corriente or ""))
+        )
         if len(texto_hdr) > 85:
             texto_hdr = texto_hdr[:82].rstrip() + "..."
         r_h = header_p.add_run(texto_hdr)
         bloques.fijar_fuente_run(r_h, t.fuente)
         r_h.font.size = Pt(8.5)
         r_h.font.color.rgb = t.rgb_secundario()
-        if t.estilo_portada == "articulo":
+        if t.estilo_encabezado == "linea_inferior":
+            _borde_inferior_parrafo(header_p, _hex_sin_almohadilla(t.color_primario), sz="6")
+        elif t.estilo_portada == "articulo":
             _borde_inferior_parrafo(header_p, "D1D5DB", sz="4")
 
 
@@ -704,19 +710,27 @@ def aplicar_portada(
         )
         return doc
 
+    # Alineación universal de portada: "right" (institucional), "center" (clásica/tesis) o "left" (corporativa/RFC)
+    _mapa_alin = {
+        "center": WD_ALIGN_PARAGRAPH.CENTER,
+        "left": WD_ALIGN_PARAGRAPH.LEFT,
+        "right": WD_ALIGN_PARAGRAPH.RIGHT,
+    }
+    alin_portada = _mapa_alin.get(str(t.alineacion_portada or "right").lower(), WD_ALIGN_PARAGRAPH.RIGHT)
+
     # Logo o encabezado visual de portada (prioriza logo_portada; no duplica imagen_encabezado si ya va en first_page_header)
     img_logo = t.resolver_activo(t.logo_portada)
     if img_logo is None and not t.mostrar_encabezado_en_portada:
         img_logo = t.resolver_activo(t.imagen_encabezado)
     p_top = doc.add_paragraph()
-    p_top.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_top.alignment = alin_portada
     p_top.paragraph_format.space_after = Pt(espacio_superior)
     if img_logo and img_logo.exists():
         p_top.add_run().add_picture(str(img_logo), width=Inches(1.25))
 
     if subtitulo:
         p_sub = doc.add_paragraph()
-        p_sub.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p_sub.alignment = alin_portada
         p_sub.paragraph_format.space_after = Pt(2)
         r_sub = p_sub.add_run(subtitulo.upper())
         bloques.fijar_fuente_run(r_sub, t.fuente)
@@ -724,7 +738,7 @@ def aplicar_portada(
         r_sub.font.color.rgb = t.rgb_secundario()
 
     p_tit = doc.add_paragraph()
-    p_tit.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_tit.alignment = alin_portada
     p_tit.paragraph_format.space_after = Pt(28)
     r_tit = p_tit.add_run(titulo)
     r_tit.bold = True
@@ -733,7 +747,7 @@ def aplicar_portada(
     r_tit.font.color.rgb = t.rgb_primario()
 
     p_lbl = doc.add_paragraph()
-    p_lbl.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_lbl.alignment = alin_portada
     p_lbl.paragraph_format.space_after = Pt(4)
     if es_grupal:
         etiqueta_autor = f"{(grupo or 'GRUPO DE TRABAJO').upper()} — INTEGRANTES:"
@@ -747,7 +761,7 @@ def aplicar_portada(
     r_g.font.color.rgb = t.rgb_texto()
 
     p_nom = doc.add_paragraph()
-    p_nom.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_nom.alignment = alin_portada
     p_nom.paragraph_format.line_spacing = 1.2
     p_nom.paragraph_format.space_after = Pt(14)
     r_nom = p_nom.add_run("\n".join(lista_integrantes if es_grupal else lista_integrantes[:1]))
@@ -767,7 +781,7 @@ def aplicar_portada(
     )
 
     p_pie = doc.add_paragraph()
-    p_pie.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_pie.alignment = alin_portada
     p_pie.paragraph_format.space_after = Pt(20 if mostrar_banner_en_cuerpo else espacio_inferior)
     r_pie = p_pie.add_run("\n".join(lineas_pie))
     bloques.fijar_fuente_run(r_pie, t.fuente)
@@ -809,13 +823,17 @@ def titulo_seccion(
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER if (nivel == 1 and t.h1_centrado) else WD_ALIGN_PARAGRAPH.LEFT
     pf = p.paragraph_format
     pf.line_spacing = t.interlineado
-    pf.space_before = Pt(antes)
-    pf.space_after = Pt(despues)
+    pf.space_before = Pt(0) if t.norma_apa7 else Pt(antes)
+    pf.space_after = Pt(0) if t.norma_apa7 else Pt(despues)
     pf.keep_with_next = True
+    if t.norma_apa7 and nivel in (4, 5):
+        pf.first_line_indent = Inches(0.5)
 
     texto_limpio = re.sub(r"\*\*\*([^*]+?)\*\*\*", r"\1", str(texto))
     texto_limpio = re.sub(r"\*\*([^*]+?)\*\*", r"\1", texto_limpio)
-    texto_limpio = re.sub(r"\*(?!\s)([^*]+?)(?<!\s)\*", r"\1", texto_limpio)
+    texto_limpio = re.sub(r"\*(?!\s)([^*]+?)(?<!\s)\*", r"\1", texto_limpio).strip()
+    if t.norma_apa7 and nivel in (4, 5) and texto_limpio and not texto_limpio.endswith((".", "?", "!", ":")):
+        texto_limpio += "."
 
     r = p.add_run(texto_limpio)
     r.bold = True
@@ -823,7 +841,7 @@ def titulo_seccion(
 
     if nivel == 1:
         r.font.size = Pt(t.tamano_h1)
-        r.font.color.rgb = t.rgb_primario()
+        r.font.color.rgb = t.rgb_primario() if t.h1_color_primario else t.rgb_texto()
     elif nivel == 2:
         r.font.size = Pt(t.tamano_h2)
         r.font.color.rgb = t.rgb_texto()
@@ -855,7 +873,7 @@ def marcar_transversal(doc: Any, *criterios: str) -> None:
 
 
 def parrafo(doc: Any, texto: str = "", *, tema: Optional[TemaRef] = None, **kwargs: Any) -> Any:
-    """Inserta párrafos estructurados heredando tipografía e interlineado del tema activo."""
+    """Inserta párrafos estructurados heredando tipografía, alineación e interlineado del tema activo."""
     t = _tema_de_doc(doc, tema)
     kwargs.setdefault("fuente", t.fuente)
     kwargs.setdefault("tamano", t.tamano_cuerpo)
@@ -863,6 +881,8 @@ def parrafo(doc: Any, texto: str = "", *, tema: Optional[TemaRef] = None, **kwar
     kwargs.setdefault("despues", int(t.espacio_despues))
     kwargs.setdefault("sangria", t.sangria_primera_linea)
     kwargs.setdefault("color", t.rgb_texto())
+    if "alineacion" not in kwargs and t.alineacion_cuerpo == "left":
+        kwargs["alineacion"] = WD_ALIGN_PARAGRAPH.LEFT
     return bloques.parrafo_estructurado(doc, texto, **kwargs)
 
 

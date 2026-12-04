@@ -228,14 +228,22 @@ def compilar_ir_a_docx(
         kw = meta.get("palabras_clave") or []
         if isinstance(kw, str):
             kw = [x.strip() for x in kw.split(",") if x.strip()]
-        bloques.resumen_ejecutivo(
-            doc,
-            _resolver_citas_texto(str(meta["resumen"]), bib),
-            palabras_clave=kw if isinstance(kw, list) else None,
-            fuente=tema_obj.fuente,
-            tamano=max(tema_obj.tamano_cuerpo - 0.5, 9.5),
-            color_titulo=tema_obj.rgb_primario(),
-        )
+        resumen_resuelto = _resolver_citas_texto(str(meta["resumen"]), bib)
+        if tema_obj.norma_apa7 or tema_obj.nombre == "apa7":
+            apa_docx.resumen_apa(
+                doc,
+                resumen_resuelto,
+                palabras_clave=kw if isinstance(kw, list) else None,
+            )
+        else:
+            bloques.resumen_ejecutivo(
+                doc,
+                resumen_resuelto,
+                palabras_clave=kw if isinstance(kw, list) else None,
+                fuente=tema_obj.fuente,
+                tamano=max(tema_obj.tamano_cuerpo - 0.5, 9.5),
+                color_titulo=tema_obj.rgb_primario(),
+            )
 
     for nodo in doc_ir.bloques:
         if isinstance(nodo, ir_mod.SaltoPaginaIR):

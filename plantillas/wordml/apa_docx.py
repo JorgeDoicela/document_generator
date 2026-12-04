@@ -256,9 +256,10 @@ def _estilos(doc, tema=None):
         tam_cuerpo = tema.tamano_cuerpo
         interlineado = tema.interlineado
         espacio_despues = tema.espacio_despues
-        color_h1 = tema.rgb_primario()
+        color_h1 = tema.rgb_primario() if tema.h1_color_primario else tema.rgb_texto()
         color_txt = tema.rgb_texto()
         h1_centrado = tema.h1_centrado
+        es_apa7_estricto = bool(tema.norma_apa7)
         tams_h = {
             1: tema.tamano_h1,
             2: tema.tamano_h2,
@@ -274,6 +275,7 @@ def _estilos(doc, tema=None):
         color_h1 = NEGRO
         color_txt = NEGRO
         h1_centrado = True
+        es_apa7_estricto = True
         tams_h = {1: 12.0, 2: 12.0, 3: 12.0, 4: 12.0, 5: 12.0}
 
     _configurar_doc_defaults(doc, f_nombre, tam_cuerpo)
@@ -300,8 +302,8 @@ def _estilos(doc, tema=None):
         pf = est.paragraph_format
         pf.alignment = WD_ALIGN_PARAGRAPH.CENTER if (nivel == 1 and h1_centrado) else WD_ALIGN_PARAGRAPH.LEFT
         pf.line_spacing = interlineado
-        pf.space_before = Pt(12 if nivel == 1 else 10) if tema is not None else Pt(0)
-        pf.space_after = Pt(4 if tema is not None else 0)
+        pf.space_before = Pt(0) if es_apa7_estricto else Pt(12 if nivel == 1 else 10)
+        pf.space_after = Pt(0) if es_apa7_estricto else Pt(4)
         pf.keep_with_next = True
         pf.widow_control = True
         pf.first_line_indent = Inches(0.5) if nivel in (4, 5) else Inches(0)
@@ -373,13 +375,18 @@ def _siguiente(doc, clave):
 # --------------------------------------------------------------------------
 # Bloques de contenido
 # --------------------------------------------------------------------------
-def parrafo(doc, texto="", *, alineacion=WD_ALIGN_PARAGRAPH.JUSTIFY,
+def parrafo(doc, texto="", *, alineacion=None,
             sangria=None, espaciado=None, negrita=False, cursiva=False,
             tamano=None, antes=0, despues=None):
     tema = _tema_activo(doc)
     f_nombre = tema.fuente if tema is not None else FUENTE
     color_txt = tema.rgb_texto() if tema is not None else NEGRO
-    sangria_pulg = 0.4 if tema is not None else 0.5
+    sangria_pulg = tema.sangria_pulgadas if tema is not None else 0.5
+    if alineacion is None:
+        if tema is not None and tema.alineacion_cuerpo == "left":
+            alineacion = WD_ALIGN_PARAGRAPH.LEFT
+        else:
+            alineacion = WD_ALIGN_PARAGRAPH.JUSTIFY
     if sangria is None:
         sangria = tema.sangria_primera_linea if tema is not None else True
     if espaciado is None:
@@ -429,6 +436,7 @@ def parrafo(doc, texto="", *, alineacion=WD_ALIGN_PARAGRAPH.JUSTIFY,
     pf.line_spacing = espaciado
     pf.space_before = Pt(antes)
     pf.space_after = Pt(despues)
+    pf.widow_control = True
     if sangria:
         pf.first_line_indent = Inches(sangria_pulg)
     if texto:

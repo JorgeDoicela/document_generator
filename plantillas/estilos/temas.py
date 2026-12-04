@@ -43,7 +43,11 @@ class TemaDocumental:
     interlineado: float = 1.15
     espacio_despues: float = 6.0
     sangria_primera_linea: bool = False
+    sangria_pulgadas: float = 0.5
+    alineacion_cuerpo: str = "justify"  # "justify" | "left" (APA 7 Sec. 2.23)
     h1_centrado: bool = False
+    h1_color_primario: bool = True
+    norma_apa7: bool = False
     margen_sup: float = 0.85
     margen_inf: float = 0.85
     margen_izq: float = 1.0
@@ -54,7 +58,7 @@ class TemaDocumental:
     estilo_tabla: str = "grid"
     encabezado_texto: str = ""
     encabezado_subtitulo: str = ""
-    estilo_encabezado: str = "default"  # "default" | "acento_derecho"
+    estilo_encabezado: str = "default"  # "default" | "acento_derecho" | "linea_inferior"
     pie_texto: str = ""
     logo_portada: Optional[str] = None
     banner_inferior: Optional[str] = None
@@ -68,6 +72,7 @@ class TemaDocumental:
     ancho_pagina: float = 8.5
     alto_pagina: float = 11.0
     estilo_portada: str = "portada"  # "portada" (carátula aparte) | "articulo" (cabecera directa en pág. 1)
+    alineacion_portada: str = "right"  # "right" | "center" | "left"
 
     def rgb_primario(self) -> RGBColor:
         return RGBColor(*self.color_primario)
@@ -105,7 +110,10 @@ PRESETS: Dict[str, TemaDocumental] = {
         interlineado=2.0,
         espacio_despues=0.0,
         sangria_primera_linea=True,
+        sangria_pulgadas=0.5,
         h1_centrado=True,
+        h1_color_primario=True,
+        norma_apa7=False,
         margen_sup=1.0,
         margen_inf=1.0,
         margen_izq=1.0,
