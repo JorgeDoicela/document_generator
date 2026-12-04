@@ -77,6 +77,7 @@ def _iniciar_documento_muestra(
         integrantes=[autor],
         resumen=resumen,
         palabras_clave=palabras_clave,
+        unidad="Unidad 1" if t.estilo_encabezado == "acento_derecho" else None,
     )
 
 

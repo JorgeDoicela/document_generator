@@ -863,7 +863,9 @@ def _resolver_tema_solicitado(formato, fmt_tarea: str, cfg_actual: dict, fmt_mat
 def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=None,
                     carpeta_capturas=None, nombre=None, institucion=None, carrera=None,
                     indice=False, modalidad=None, grupo=None, integrantes=None,
-                    formato=None, resumen=None, palabras_clave=None):
+                    formato=None, resumen=None, palabras_clave=None,
+                    unidad=None, tipo_actividad=None,
+                    encabezado_titulo=None, encabezado_subtitulo=None):
     """Crea el Document(), aplica estilos APA 7 o un TemaDocumental configurable, arma la portada de
     estudiante (con soporte nativo para modalidad individual o grupal) y deja el cursor listo para el cuerpo.
 
@@ -965,6 +967,10 @@ def nuevo_documento(*, titulo, materia, salida, fecha=None, docente=None, tarea=
             tarea=None,
             resumen=resumen,
             palabras_clave=palabras_clave,
+            unidad=unidad,
+            tipo_actividad=tipo_actividad,
+            encabezado_titulo=encabezado_titulo,
+            encabezado_subtitulo=encabezado_subtitulo,
         )
         props = doc.core_properties
         props.title, props.author, props.subject = titulo, autor_metadata, materia

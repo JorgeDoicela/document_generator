@@ -146,6 +146,9 @@ def _crear_documento_base(
     enlaces_art = meta.get("enlaces") if tema_obj.estilo_portada == "articulo" else None
     contacto_art = meta.get("contacto") if tema_obj.estilo_portada == "articulo" else None
 
+    unidad = meta.get("unidad") or meta.get("encabezado_titulo")
+    tipo_actividad = meta.get("tipo_actividad") or meta.get("encabezado_subtitulo")
+
     doc = fmt_inst.nuevo_documento_tematico(
         titulo=titulo_doc,
         subtitulo=materia,
@@ -162,6 +165,8 @@ def _crear_documento_base(
         palabras_clave=kw_art if isinstance(kw_art, list) else None,
         enlaces=enlaces_art,
         contacto=str(contacto_art) if contacto_art else None,
+        unidad=str(unidad) if unidad else None,
+        tipo_actividad=str(tipo_actividad) if tipo_actividad else None,
         incluir_indice=incluir_indice,
     )
     return doc, tema_obj

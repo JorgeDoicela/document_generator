@@ -153,35 +153,249 @@ def _aplicar_estilos_base(doc: Any, t: temas.TemaDocumental) -> None:
         vinietas.paragraph_format.widow_control = True
 
 
-def configurar_pagina(
-    doc: Any,
-    tema: TemaRef = "apa7",
+def _hex_sin_almohadilla(rgb: temas.RGBTuple) -> str:
+    return f"{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
+
+
+def _quitar_bordes_tabla(tabla: Any) -> None:
+    """Elimina todos los bordes de una tabla OpenXML (usada para maquetación de header/footer)."""
+    tbl_pr = tabla._tbl.tblPr
+    for viejo in tbl_pr.findall(qn("w:tblBorders")):
+        tbl_pr.remove(viejo)
+    bdr = OxmlElement("w:tblBorders")
+    for lado in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        el = OxmlElement(f"w:{lado}")
+        el.set(qn("w:val"), "none")
+        el.set(qn("w:sz"), "0")
+        el.set(qn("w:space"), "0")
+        el.set(qn("w:color"), "auto")
+        bdr.append(el)
+    tbl_pr.append(bdr)
+
+
+def _limpiar_contenedor_hf(contenedor: Any) -> None:
+    """Limpia párrafos y tablas existentes de un header o footer manteniendo un párrafo vacío válido."""
+    el = contenedor._element
+    for child in list(el):
+        el.remove(child)
+    el.append(OxmlElement("w:p"))
+
+
+def _fijar_grid_tabla(tabla: Any, anchos_pulgadas: Sequence[float], *, alineacion: Optional[str] = None) -> None:
+    """Sincroniza <w:tblPr> (tblW, jc, tblLayout) y <w:tblGrid> en dxa para Word y LibreOffice."""
+    tbl = tabla._tbl
+    tbl_pr = tbl.tblPr
+    if tbl_pr is None:
+        tbl_pr = OxmlElement("w:tblPr")
+        tbl.insert(0, tbl_pr)
+
+    total_dxa = sum(int(round(a * 1440)) for a in anchos_pulgadas)
+
+    # Eliminar duplicados creados por python-docx (<w:tblW w:type="auto"/>, <w:tblLayout/>, <w:jc/>)
+    for tag in ("w:tblW", "w:jc", "w:tblLayout"):
+        for viejo in tbl_pr.findall(qn(tag)):
+            tbl_pr.remove(viejo)
+
+    # Insertar en el orden ECMA-376: tblW -> jc -> ... -> tblLayout
+    tbl_w = OxmlElement("w:tblW")
+    tbl_w.set(qn("w:w"), str(total_dxa))
+    tbl_w.set(qn("w:type"), "dxa")
+    tbl_pr.insert(0, tbl_w)
+
+    if alineacion:
+        jc = OxmlElement("w:jc")
+        jc.set(qn("w:val"), alineacion)
+        tbl_pr.insert(1, jc)
+
+    layout = OxmlElement("w:tblLayout")
+    layout.set(qn("w:type"), "fixed")
+    tbl_pr.append(layout)
+
+    for viejo in tbl.findall(qn("w:tblGrid")):
+        tbl.remove(viejo)
+    grid = OxmlElement("w:tblGrid")
+    for ancho in anchos_pulgadas:
+        col = OxmlElement("w:gridCol")
+        col.set(qn("w:w"), str(int(round(ancho * 1440))))
+        grid.append(col)
+    idx = list(tbl).index(tbl_pr) + 1
+    tbl.insert(idx, grid)
+
+
+def _establecer_celda_fija(celda: Any, ancho_pulgadas: float, *, valign: str = "center", padding_lr: int = 0) -> None:
+    tc_pr = celda._tc.get_or_add_tcPr()
+    for viejo in tc_pr.findall(qn("w:tcW")):
+        tc_pr.remove(viejo)
+    tc_w = OxmlElement("w:tcW")
+    tc_w.set(qn("w:w"), str(int(round(ancho_pulgadas * 1440))))
+    tc_w.set(qn("w:type"), "dxa")
+    tc_pr.append(tc_w)
+
+    for viejo in tc_pr.findall(qn("w:vAlign")):
+        tc_pr.remove(viejo)
+    v_el = OxmlElement("w:vAlign")
+    v_el.set(qn("w:val"), valign)
+    tc_pr.append(v_el)
+
+    for viejo in tc_pr.findall(qn("w:tcMar")):
+        tc_pr.remove(viejo)
+    mar = OxmlElement("w:tcMar")
+    for lado, val in (("top", 20), ("bottom", 20), ("left", padding_lr), ("right", padding_lr)):
+        m = OxmlElement(f"w:{lado}")
+        m.set(qn("w:w"), str(val))
+        m.set(qn("w:type"), "dxa")
+        mar.append(m)
+    tc_pr.append(mar)
+
+
+def _construir_encabezado_acento_derecho(
+    hdr: Any,
+    linea_sup: str,
+    linea_inf: str,
+    tema: temas.TemaDocumental,
+    ancho_util: float,
+) -> None:
+    """Construye un encabezado institucional vectorial alineado a la derecha con franja vertical de acento."""
+    _limpiar_contenedor_hf(hdr)
+    # Eliminar el párrafo vacío inicial después de agregar la tabla para no añadir altura extra
+    p_inicial = hdr.paragraphs[0]
+
+    ancho_barra = 0.14
+    ancho_texto = min(2.35, max(1.6, ancho_util - ancho_barra - 0.1))
+    ancho_total = ancho_texto + ancho_barra
+
+    tbl = hdr.add_table(rows=1, cols=2, width=Inches(ancho_total))
+    tbl.autofit = False
+    _quitar_bordes_tabla(tbl)
+    _fijar_grid_tabla(tbl, (ancho_texto, ancho_barra), alineacion="right")
+
+    # Fijar altura mínima limpia para la franja vertical de acento
+    tr_pr = tbl.rows[0]._tr.get_or_add_trPr()
+    tr_h = OxmlElement("w:trHeight")
+    tr_h.set(qn("w:val"), str(int(round(0.56 * 1440))))
+    tr_h.set(qn("w:hRule"), "atLeast")
+    tr_pr.append(tr_h)
+
+    c_txt, c_bar = tbl.rows[0].cells[0], tbl.rows[0].cells[1]
+    _establecer_celda_fija(c_txt, ancho_texto, valign="top", padding_lr=100)
+    _establecer_celda_fija(c_bar, ancho_barra, valign="center", padding_lr=0)
+
+    # Sombreado sólido de la barra vertical institucional
+    tc_pr_bar = c_bar._tc.get_or_add_tcPr()
+    shd = OxmlElement("w:shd")
+    shd.set(qn("w:val"), "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"), _hex_sin_almohadilla(tema.color_primario))
+    tc_pr_bar.append(shd)
+    p_bar = c_bar.paragraphs[0]
+    p_bar.paragraph_format.space_before = Pt(0)
+    p_bar.paragraph_format.space_after = Pt(0)
+    p_bar.paragraph_format.line_spacing = 1.0
+
+    # Texto superior (ej. Unidad 1 / Materia) e inferior (ej. Actividades de aprendizaje / Taller)
+    p_sup = c_txt.paragraphs[0]
+    p_sup.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_sup.paragraph_format.space_before = Pt(0)
+    p_sup.paragraph_format.space_after = Pt(1)
+    p_sup.paragraph_format.line_spacing = 1.05
+    if linea_sup:
+        r_sup = p_sup.add_run(linea_sup)
+        bloques.fijar_fuente_run(r_sup, tema.fuente)
+        r_sup.font.size = Pt(13.0)
+        r_sup.font.color.rgb = tema.rgb_texto()
+
+    if linea_inf:
+        p_inf = c_txt.add_paragraph()
+        p_inf.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p_inf.paragraph_format.space_before = Pt(0)
+        p_inf.paragraph_format.space_after = Pt(0)
+        p_inf.paragraph_format.line_spacing = 1.05
+        r_inf = p_inf.add_run(linea_inf)
+        bloques.fijar_fuente_run(r_inf, tema.fuente)
+        r_inf.font.size = Pt(9.5)
+        r_inf.font.color.rgb = tema.rgb_secundario()
+
+    # Quitar el párrafo vacío previo a la tabla para no empujar el encabezado hacia abajo
+    parent = p_inicial._p.getparent()
+    if parent is not None:
+        parent.remove(p_inicial._p)
+
+
+def _construir_pie_con_imagen(
+    ftr: Any,
+    img_pie: Path,
+    tema: temas.TemaDocumental,
+    ancho_util: float,
+    *,
+    incluir_pagina: bool = True,
+) -> None:
+    """Inserta un pie de página institucional con banner gráfico a la izquierda y número de página a la derecha."""
+    _limpiar_contenedor_hf(ftr)
+    p_inicial = ftr.paragraphs[0]
+
+    ancho_pag = 0.65 if incluir_pagina else 0.15
+    ancho_img_celda = max(2.0, ancho_util - ancho_pag)
+    ancho_pic = min(4.95, ancho_img_celda - 0.15)
+
+    tbl = ftr.add_table(rows=1, cols=2, width=Inches(ancho_util))
+    tbl.autofit = False
+    _quitar_bordes_tabla(tbl)
+    _fijar_grid_tabla(tbl, (ancho_img_celda, ancho_pag))
+
+    c_img, c_num = tbl.rows[0].cells[0], tbl.rows[0].cells[1]
+    _establecer_celda_fija(c_img, ancho_img_celda, valign="bottom", padding_lr=0)
+    _establecer_celda_fija(c_num, ancho_pag, valign="bottom", padding_lr=0)
+
+    p_img = c_img.paragraphs[0]
+    p_img.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p_img.paragraph_format.space_before = Pt(0)
+    p_img.paragraph_format.space_after = Pt(0)
+    p_img.paragraph_format.line_spacing = 1.0
+    p_img.add_run().add_picture(str(img_pie), width=Inches(ancho_pic))
+
+    p_num = c_num.paragraphs[0]
+    p_num.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_num.paragraph_format.space_before = Pt(0)
+    p_num.paragraph_format.space_after = Pt(0)
+    p_num.paragraph_format.line_spacing = 1.0
+    if incluir_pagina:
+        run_pg = _oxml.agregar_campo_word(p_num, "PAGE")
+        bloques.fijar_fuente_run(run_pg, tema.fuente)
+        run_pg.font.size = Pt(9.5)
+        run_pg.font.color.rgb = tema.rgb_secundario()
+
+    parent = p_inicial._p.getparent()
+    if parent is not None:
+        parent.remove(p_inicial._p)
+
+
+def _aplicar_encabezado_en_contenedor(
+    hdr: Any,
+    t: temas.TemaDocumental,
+    ancho_util: float,
+    *,
     imagen_header: Optional[Path] = None,
     titulo_corriente: Optional[str] = None,
-) -> Any:
-    """Configura estilos base, tamaño de hoja, márgenes, encabezado y pie según el tema."""
-    t = temas.cargar_tema(tema)
-    doc.__dict__.setdefault("_rubric_driven", {})["tema"] = t
-    _aplicar_estilos_base(doc, t)
+    encabezado_titulo: Optional[str] = None,
+    encabezado_subtitulo: Optional[str] = None,
+) -> None:
+    """Aplica el encabezado correspondiente al tema (acento derecho vectorial, imagen o texto)."""
+    if t.estilo_encabezado == "acento_derecho":
+        sup = (encabezado_titulo if encabezado_titulo is not None else t.encabezado_texto).strip()
+        inf = (encabezado_subtitulo if encabezado_subtitulo is not None else t.encabezado_subtitulo).strip()
+        if not sup and titulo_corriente:
+            sup = titulo_corriente.strip()
+        if len(sup) > 42:
+            sup = sup[:39].rsplit(" ", 1)[0].rstrip(" ,;:-") + "..."
+        if len(inf) > 55:
+            inf = inf[:52].rsplit(" ", 1)[0].rstrip(" ,;:-") + "..."
+        _construir_encabezado_acento_derecho(hdr, sup, inf, t, ancho_util)
+        return
 
-    sec = doc.sections[0]
-    sec.page_width = Inches(t.ancho_pagina)
-    sec.page_height = Inches(t.alto_pagina)
-    sec.top_margin = Inches(t.margen_sup)
-    sec.bottom_margin = Inches(t.margen_inf)
-    sec.left_margin = Inches(t.margen_izq)
-    sec.right_margin = Inches(t.margen_der)
-    sec.header_distance = Inches(0.55)
-    sec.footer_distance = Inches(0.55)
-    sec.different_first_page_header_footer = True
-
-    header_p = sec.header.paragraphs[0]
+    _limpiar_contenedor_hf(hdr)
+    header_p = hdr.paragraphs[0]
     header_p.alignment = WD_ALIGN_PARAGRAPH.CENTER if t.estilo_portada == "articulo" else WD_ALIGN_PARAGRAPH.RIGHT
     header_p.paragraph_format.space_after = Pt(4)
-    for r in list(header_p.runs):
-        p_el = r._r.getparent()
-        if p_el is not None:
-            p_el.remove(r._r)
 
     img = imagen_header or t.resolver_activo(t.imagen_encabezado)
     if img and img.exists():
@@ -197,13 +411,87 @@ def configurar_pagina(
         if t.estilo_portada == "articulo":
             _borde_inferior_parrafo(header_p, "D1D5DB", sz="4")
 
-    footer_p = sec.footer.paragraphs[0]
-    footer_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    for r in list(footer_p.runs):
-        p_el = r._r.getparent()
-        if p_el is not None:
-            p_el.remove(r._r)
-    _set_numero_pagina(footer_p, t)
+
+def configurar_pagina(
+    doc: Any,
+    tema: TemaRef = "apa7",
+    imagen_header: Optional[Path] = None,
+    titulo_corriente: Optional[str] = None,
+    encabezado_titulo: Optional[str] = None,
+    encabezado_subtitulo: Optional[str] = None,
+) -> Any:
+    """Configura estilos base, tamaño de hoja, márgenes, encabezado y pie según el tema."""
+    t = temas.cargar_tema(tema)
+    doc.__dict__.setdefault("_rubric_driven", {})["tema"] = t
+    _aplicar_estilos_base(doc, t)
+
+    img_pie = t.resolver_activo(t.imagen_pie)
+    tiene_encabezado_alto = t.estilo_encabezado == "acento_derecho" or bool(
+        imagen_header or t.resolver_activo(t.imagen_encabezado)
+    )
+    margen_sup = max(t.margen_sup, 1.12) if t.estilo_encabezado == "acento_derecho" else t.margen_sup
+    margen_inf = max(t.margen_inf, 1.05) if (img_pie and img_pie.exists()) else t.margen_inf
+
+    sec = doc.sections[0]
+    sec.page_width = Inches(t.ancho_pagina)
+    sec.page_height = Inches(t.alto_pagina)
+    sec.top_margin = Inches(margen_sup)
+    sec.bottom_margin = Inches(margen_inf)
+    sec.left_margin = Inches(t.margen_izq)
+    sec.right_margin = Inches(t.margen_der)
+
+    dist_hdr = (
+        t.distancia_encabezado
+        if t.distancia_encabezado is not None
+        else (0.30 if t.estilo_encabezado == "acento_derecho" else 0.55)
+    )
+    dist_ftr = (
+        t.distancia_pie
+        if t.distancia_pie is not None
+        else (0.28 if (img_pie and img_pie.exists()) else 0.55)
+    )
+    sec.header_distance = Inches(dist_hdr)
+    sec.footer_distance = Inches(dist_ftr)
+    sec.different_first_page_header_footer = True
+
+    ancho_util = max(3.5, t.ancho_pagina - t.margen_izq - t.margen_der)
+
+    # Encabezado de páginas interiores
+    _aplicar_encabezado_en_contenedor(
+        sec.header,
+        t,
+        ancho_util,
+        imagen_header=imagen_header,
+        titulo_corriente=titulo_corriente,
+        encabezado_titulo=encabezado_titulo,
+        encabezado_subtitulo=encabezado_subtitulo,
+    )
+
+    # Encabezado de portada (cuando el tema institucional lo lleva en todas las páginas)
+    if t.mostrar_encabezado_en_portada and t.estilo_portada != "articulo" and tiene_encabezado_alto:
+        _aplicar_encabezado_en_contenedor(
+            sec.first_page_header,
+            t,
+            ancho_util,
+            imagen_header=imagen_header,
+            titulo_corriente=titulo_corriente,
+            encabezado_titulo=encabezado_titulo,
+            encabezado_subtitulo=encabezado_subtitulo,
+        )
+
+    # Pie de página (imagen institucional recurrente + número de página, o numeración estándar)
+    if img_pie and img_pie.exists():
+        _construir_pie_con_imagen(sec.footer, img_pie, t, ancho_util, incluir_pagina=True)
+        if t.mostrar_pie_en_portada and t.estilo_portada != "articulo":
+            _construir_pie_con_imagen(sec.first_page_footer, img_pie, t, ancho_util, incluir_pagina=False)
+    else:
+        footer_p = sec.footer.paragraphs[0]
+        footer_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        for r in list(footer_p.runs):
+            p_el = r._r.getparent()
+            if p_el is not None:
+                p_el.remove(r._r)
+        _set_numero_pagina(footer_p, t)
     return doc
 
 
@@ -225,6 +513,10 @@ def aplicar_portada(
     palabras_clave: Optional[Sequence[str]] = None,
     enlaces: Optional[Union[str, Sequence[str]]] = None,
     contacto: Optional[str] = None,
+    unidad: Optional[str] = None,
+    tipo_actividad: Optional[str] = None,
+    encabezado_titulo: Optional[str] = None,
+    encabezado_subtitulo: Optional[str] = None,
     espacio_superior: int = 90,
     espacio_inferior: int = 80,
 ) -> Any:
@@ -266,7 +558,16 @@ def aplicar_portada(
         grupo_excluido=grupo_excluido_tarea,
     )
 
-    configurar_pagina(doc, tema=t, titulo_corriente=titulo)
+    hdr_sup = encabezado_titulo or unidad or (t.encabezado_texto or subtitulo or None)
+    hdr_inf = encabezado_subtitulo or tipo_actividad or (t.encabezado_subtitulo or None)
+
+    configurar_pagina(
+        doc,
+        tema=t,
+        titulo_corriente=titulo,
+        encabezado_titulo=hdr_sup,
+        encabezado_subtitulo=hdr_inf,
+    )
 
     inst_final = institucion or cfg.get("INSTITUCION", "")
     org_final = organizacion or cfg.get("CARRERA", "")
@@ -403,8 +704,10 @@ def aplicar_portada(
         )
         return doc
 
-    # Logo o encabezado visual de portada (prioriza logo_portada sobre imagen_encabezado)
-    img_logo = t.resolver_activo(t.logo_portada) or t.resolver_activo(t.imagen_encabezado)
+    # Logo o encabezado visual de portada (prioriza logo_portada; no duplica imagen_encabezado si ya va en first_page_header)
+    img_logo = t.resolver_activo(t.logo_portada)
+    if img_logo is None and not t.mostrar_encabezado_en_portada:
+        img_logo = t.resolver_activo(t.imagen_encabezado)
     p_top = doc.add_paragraph()
     p_top.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     p_top.paragraph_format.space_after = Pt(espacio_superior)
@@ -455,16 +758,23 @@ def aplicar_portada(
     per_portada = periodo or f"Periodo {datetime.date.today().year}"
     lineas_pie = [x for x in (doc_final, org_final, inst_final, per_portada) if x]
 
+    img_banner = t.resolver_activo(t.banner_inferior)
+    img_pie_activo = t.resolver_activo(t.imagen_pie)
+    mostrar_banner_en_cuerpo = bool(
+        img_banner
+        and img_banner.exists()
+        and not (t.mostrar_pie_en_portada and img_pie_activo and img_pie_activo.exists())
+    )
+
     p_pie = doc.add_paragraph()
     p_pie.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    p_pie.paragraph_format.space_after = Pt(20 if t.resolver_activo(t.banner_inferior) else espacio_inferior)
+    p_pie.paragraph_format.space_after = Pt(20 if mostrar_banner_en_cuerpo else espacio_inferior)
     r_pie = p_pie.add_run("\n".join(lineas_pie))
     bloques.fijar_fuente_run(r_pie, t.fuente)
     r_pie.font.size = Pt(9.5)
     r_pie.font.color.rgb = t.rgb_secundario()
 
-    img_banner = t.resolver_activo(t.banner_inferior)
-    if img_banner and img_banner.exists():
+    if mostrar_banner_en_cuerpo and img_banner is not None:
         p_ban = doc.add_paragraph()
         p_ban.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_ban.paragraph_format.space_before = Pt(12)

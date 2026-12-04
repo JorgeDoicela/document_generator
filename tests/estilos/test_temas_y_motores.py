@@ -515,13 +515,17 @@ class TestExtractorTema(unittest.TestCase):
             self.assertGreater(r_col, 170)
             self.assertLess(g_col, 60)
 
-            # Roundtrip con MotorInstitucional
+            # Roundtrip con MotorInstitucional: los activos recurrentes viven en header/footer (portada e interiores)
             doc_nuevo = inst.nuevo_documento_tematico(
                 titulo="Informe Replicado desde PDF",
                 tema=res.ruta_json,
                 integrantes=["Ana Perez"],
             )
-            self.assertIn("graphicData", doc_nuevo.element.xml)
+            sec_n = doc_nuevo.sections[0]
+            self.assertIn("graphicData", sec_n.header._element.xml)
+            self.assertIn("graphicData", sec_n.first_page_header._element.xml)
+            self.assertIn("graphicData", sec_n.footer._element.xml)
+            self.assertIn("graphicData", sec_n.first_page_footer._element.xml)
 
     def test_extraer_tema_desde_pdf_articulo_ignora_color_hipervinculo(self):
         import pymupdf
@@ -1110,6 +1114,141 @@ class TestRegresionesTipograficasYTemas(unittest.TestCase):
         self.assertEqual(sec.footer.paragraphs[0].alignment, WD_ALIGN_PARAGRAPH.CENTER)
         fp_textos = [p.text for p in sec.first_page_footer.paragraphs]
         self.assertTrue(any("ana@ejemplo.org" in t for t in fp_textos))
+
+    def test_encabezado_acento_derecho_dinamico_e_imagen_pie_recurrente(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp) / "tema_inst_dinamico"
+            tdir.mkdir()
+            Image.new("RGB", (480, 64), (233, 0, 41)).save(tdir / "footer.png")
+            (tdir / "theme.json").write_text(
+                '{\n'
+                '  "nombre": "inst_dinamico",\n'
+                '  "fuente": "Arial",\n'
+                '  "tamano_cuerpo": 12.0,\n'
+                '  "ancho_pagina": 8.27,\n'
+                '  "alto_pagina": 11.69,\n'
+                '  "color_primario": "#E90029",\n'
+                '  "estilo_encabezado": "acento_derecho",\n'
+                '  "encabezado_subtitulo": "Actividades de aprendizaje",\n'
+                '  "imagen_pie": "footer.png",\n'
+                '  "mostrar_encabezado_en_portada": true,\n'
+                '  "mostrar_pie_en_portada": true\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            doc = inst.nuevo_documento_tematico(
+                titulo="Taller Práctico 2",
+                subtitulo="Representación del Conocimiento",
+                tema=tdir / "theme.json",
+                integrantes=["Ana Pérez", "Luis Gómez"],
+                modalidad="grupal",
+                grupo="Grupo 2",
+                unidad="Unidad 3",
+                tipo_actividad="Taller Práctico",
+            )
+            sec = doc.sections[0]
+            hdr_xml = sec.header._element.xml
+            fp_hdr_xml = sec.first_page_header._element.xml
+            ftr_xml = sec.footer._element.xml
+            fp_ftr_xml = sec.first_page_footer._element.xml
+
+            # Encabezado vectorial dinámico en portada e interiores con barra roja #E90029
+            self.assertIn("Unidad 3", hdr_xml)
+            self.assertIn("Taller Práctico", hdr_xml)
+            self.assertIn('w:fill="E90029"', hdr_xml)
+            self.assertIn("Unidad 3", fp_hdr_xml)
+            self.assertIn("Taller Práctico", fp_hdr_xml)
+
+            # Sin <w:tblW w:type="auto"/> duplicado y con <w:tblGrid> exacto para LibreOffice
+            self.assertNotIn('w:type="auto"', hdr_xml)
+            self.assertNotIn('w:type="auto"', ftr_xml)
+            self.assertEqual(hdr_xml.count("<w:tblW "), 1)
+            self.assertEqual(ftr_xml.count("<w:tblW "), 1)
+            self.assertEqual(hdr_xml.count("<w:gridCol "), 2)
+            self.assertEqual(ftr_xml.count("<w:gridCol "), 2)
+
+            # Pie gráfico recurrente en portada (sin PAGE) e interiores (con PAGE)
+            self.assertIn("graphicData", ftr_xml)
+            self.assertIn("PAGE", ftr_xml)
+            self.assertIn("graphicData", fp_ftr_xml)
+            self.assertNotIn("PAGE", fp_ftr_xml)
+
+            # Márgenes seguros aplicados
+            self.assertGreaterEqual(sec.top_margin.inches, 1.12)
+            self.assertGreaterEqual(sec.bottom_margin.inches, 1.05)
+
+    def test_extractor_docx_extrae_imagen_de_pie_de_pagina(self):
+        from docx import Document
+        from docx.shared import Inches
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            img_ftr = tmp_p / "pie_marca.png"
+            Image.new("RGB", (360, 50), (220, 10, 35)).save(img_ftr)
+
+            src_docx = tmp_p / "con_pie_grafico.docx"
+            doc = Document()
+            doc.sections[0].footer.paragraphs[0].add_run().add_picture(str(img_ftr), width=Inches(4.0))
+            doc.add_paragraph("Cuerpo principal del documento institucional.")
+            doc.save(str(src_docx))
+
+            res = extractor_tema.extraer_tema_desde_docx(src_docx, nombre="pie-docx", destino=tmp_p / "out")
+            self.assertEqual(res.tema.imagen_pie, "footer.png")
+            self.assertTrue(res.tema.mostrar_pie_en_portada)
+            self.assertTrue((tmp_p / "out" / "footer.png").is_file())
+
+    def test_extractor_pdf_normaliza_a4_sin_falso_positivo_sangria_y_prioriza_color_marca(self):
+        import io
+
+        import pymupdf
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            src_pdf = tmp_p / "institucional.pdf"
+
+            def _png(w: int, h: int, color: tuple[int, int, int]) -> bytes:
+                buf = io.BytesIO()
+                Image.new("RGB", (w, h), color).save(buf, format="PNG")
+                return buf.getvalue()
+
+            hdr_bar = _png(14, 70, (255, 0, 0))
+            hdr_txt = _png(100, 30, (20, 20, 20))
+            ftr_brand = _png(450, 60, (232, 0, 40))
+
+            pdf = pymupdf.open()
+            for idx in range(2):
+                p = pdf.new_page(width=596.0, height=842.0)  # A4 con redondeo +1pt
+                p.insert_image(pymupdf.Rect(440, 10, 520, 35), stream=hdr_txt)
+                p.insert_image(pymupdf.Rect(524, 10, 536, 70), stream=hdr_bar)
+                p.insert_image(pymupdf.Rect(58, 778, 426, 826), stream=ftr_brand)
+                if idx == 1:
+                    # Párrafo normal sin sangría + lista numerada (no debe disparar sangria_primera_linea)
+                    p.insert_textbox(
+                        pymupdf.Rect(57, 90, 540, 200),
+                        "Este parrafo de cuerpo normal comienza alineado al margen izquierdo sin sangria "
+                        "en la primera linea y ocupa varias lineas consecutivas dentro de la caja de texto.",
+                        fontsize=12,
+                        fontname="helv",
+                    )
+                    p.insert_text((75, 220), "1. Elemento de lista numerada.", fontsize=12, fontname="helv")
+            pdf.save(str(src_pdf))
+            pdf.close()
+
+            res = extractor_tema.extraer_tema(src_pdf, nombre="inst-a4", destino=tmp_p / "out")
+            self.assertAlmostEqual(res.tema.ancho_pagina, 8.27, places=2)
+            self.assertAlmostEqual(res.tema.alto_pagina, 11.69, places=2)
+            self.assertFalse(res.tema.sangria_primera_linea)
+            self.assertEqual(res.tema.imagen_pie, "footer.png")
+            self.assertTrue(res.tema.mostrar_pie_en_portada)
+            self.assertTrue(res.tema.mostrar_encabezado_en_portada)
+            # Debe priorizar el rojo de marca del footer (232, 0, 40) sobre el rojo puro (255, 0, 0) del header
+            r_c, g_c, b_c = res.tema.color_primario
+            self.assertGreater(b_c, 20)
+            self.assertGreater(r_c, 200)
 
 
 if __name__ == "__main__":

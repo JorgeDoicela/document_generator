@@ -53,10 +53,17 @@ class TemaDocumental:
     color_secundario: RGBTuple = (100, 110, 125)
     estilo_tabla: str = "grid"
     encabezado_texto: str = ""
+    encabezado_subtitulo: str = ""
+    estilo_encabezado: str = "default"  # "default" | "acento_derecho"
     pie_texto: str = ""
     logo_portada: Optional[str] = None
     banner_inferior: Optional[str] = None
     imagen_encabezado: Optional[str] = None
+    imagen_pie: Optional[str] = None
+    mostrar_encabezado_en_portada: bool = False
+    mostrar_pie_en_portada: bool = False
+    distancia_encabezado: Optional[float] = None
+    distancia_pie: Optional[float] = None
     directorio_base: Optional[str] = None
     ancho_pagina: float = 8.5
     alto_pagina: float = 11.0
@@ -249,11 +256,16 @@ def exportar_molde_tema(destino: Path, nombre: str, base: str = "apa7") -> Path:
         "color_texto": _rgb_a_hex(preset.color_texto),
         "color_secundario": _rgb_a_hex(preset.color_secundario),
         "estilo_tabla": preset.estilo_tabla,
+        "estilo_encabezado": preset.estilo_encabezado,
         "encabezado_texto": preset.encabezado_texto,
+        "encabezado_subtitulo": preset.encabezado_subtitulo,
         "pie_texto": preset.pie_texto,
         "logo_portada": preset.logo_portada,
         "banner_inferior": preset.banner_inferior,
         "imagen_encabezado": preset.imagen_encabezado,
+        "imagen_pie": preset.imagen_pie,
+        "mostrar_encabezado_en_portada": preset.mostrar_encabezado_en_portada,
+        "mostrar_pie_en_portada": preset.mostrar_pie_en_portada,
     }
     archivo.write_text(json.dumps(plantilla, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return archivo

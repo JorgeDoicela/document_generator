@@ -85,6 +85,21 @@ def _tamano_pt(val: Any) -> Optional[float]:
     return round(float(pt), 1)
 
 
+def _normalizar_tamano_pagina(ancho_in: float, alto_in: float) -> Tuple[float, float]:
+    """Ajusta tamaños de hoja estándar (A4, US Letter, Legal) si difieren <= 0.03 in por redondeo."""
+    for std_w, std_h in ((8.27, 11.69), (8.5, 11.0), (8.5, 14.0)):
+        if abs(ancho_in - std_w) <= 0.03 and abs(alto_in - std_h) <= 0.03:
+            return std_w, std_h
+    return round(ancho_in, 2), round(alto_in, 2)
+
+
+def _percentil(valores: List[float], frac: float) -> float:
+    """Devuelve el percentil `frac` (0..1) de una lista no vacía."""
+    ordenados = sorted(valores)
+    idx = int(round((len(ordenados) - 1) * max(0.0, min(1.0, frac))))
+    return ordenados[idx]
+
+
 def _margen_pulgadas(val: Any, defecto: float) -> float:
     if val is None:
         return defecto
@@ -204,6 +219,7 @@ def extraer_tema_desde_docx(
         ancho_pagina = 8.5
     if not (5.0 <= alto_pagina <= 22.0):
         alto_pagina = 11.0
+    ancho_pagina, alto_pagina = _normalizar_tamano_pagina(ancho_pagina, alto_pagina)
     margen_sup = _margen_pulgadas(sec.top_margin, 0.85)
     margen_inf = _margen_pulgadas(sec.bottom_margin, 0.85)
     margen_izq = _margen_pulgadas(sec.left_margin, 1.0)
@@ -329,16 +345,27 @@ def extraer_tema_desde_docx(
             if txt_hdr:
                 encabezado_texto = txt_hdr[:120]
 
-    # 5b. Pie de página (texto descriptivo, excluyendo números de página)
+    # 5b. Pie de página (imagen recurrente y/o texto descriptivo, excluyendo números de página)
+    imagen_pie: Optional[str] = None
+    mostrar_pie_en_portada = False
     pie_texto = ""
     for ftr in (sec.footer, sec.first_page_footer):
         if ftr is None:
             continue
-        txt_ftr = " ".join(p.text.strip() for p in ftr.paragraphs if p.text.strip()).strip()
-        txt_ftr = re.sub(r"\s*\|\s*$", "", txt_ftr).strip()
-        if txt_ftr and not txt_ftr.isdigit():
-            pie_texto = txt_ftr[:120]
-            break
+        blips_ftr = _extraer_blips_de_elemento(ftr._element, ftr.part)
+        if blips_ftr and not imagen_pie:
+            blob_f, ext_f = blips_ftr[0]
+            dest_f = carpeta_tema / f"footer{ext_f}"
+            dest_f.write_bytes(blob_f)
+            imagen_pie = dest_f.name
+            imagenes_extraidas.append(dest_f)
+            mostrar_pie_en_portada = True
+            detalles.append(f"Imagen de pie de página extraída: {dest_f.name}")
+        if not pie_texto:
+            txt_ftr = " ".join(p.text.strip() for p in ftr.paragraphs if p.text.strip()).strip()
+            txt_ftr = re.sub(r"\s*\|\s*$", "", txt_ftr).strip()
+            if txt_ftr and not txt_ftr.isdigit():
+                pie_texto = txt_ftr[:120]
 
     # 6. Imágenes de portada y detección de estilo de portada (portada aparte vs artículo directo)
     logo_portada: Optional[str] = None
@@ -426,6 +453,8 @@ def extraer_tema_desde_docx(
         "logo_portada": logo_portada,
         "banner_inferior": banner_inferior,
         "imagen_encabezado": imagen_encabezado,
+        "imagen_pie": imagen_pie,
+        "mostrar_pie_en_portada": mostrar_pie_en_portada,
     }
     ruta_json = carpeta_tema / "theme.json"
     ruta_json.write_text(json.dumps(datos_json, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -518,39 +547,37 @@ def _normalizar_nombre_fuente_pdf(nombre_raw: str) -> str:
     return "Arial"
 
 
-def _color_dominante_acento_en_imagenes(rutas_imagenes: List[Path]) -> Optional[str]:
-    """Muestrea píxeles saturados de activos gráficos extraídos para inferir el color de marca."""
+def _muestrear_color_acento_imagen(ruta: Path) -> Optional[Tuple[str, int]]:
+    """Devuelve (hex_color, pixeles_acento) del tono saturado dominante en una imagen."""
     try:
         from PIL import Image
     except Exception:
         return None
+    if not ruta.is_file():
+        return None
 
     buckets: Counter[Tuple[int, int, int]] = Counter()
     sumas: dict[Tuple[int, int, int], List[int]] = {}
-    for ruta in rutas_imagenes:
-        if not ruta.is_file():
-            continue
-        try:
-            with Image.open(ruta) as img:
-                rgba = img.convert("RGBA")
-                rgba.thumbnail((160, 160))
-                raw = rgba.tobytes()
-                for i in range(0, len(raw), 4):
-                    r, g, b, a = raw[i], raw[i + 1], raw[i + 2], raw[i + 3]
-                    if a < 180:
-                        continue
-                    # Excluir blancos, negros y grises neutros
-                    mx, mn = max(r, g, b), min(r, g, b)
-                    if mx < 45 or mn > 215 or (mx - mn) < 40:
-                        continue
-                    bucket = (r // 16, g // 16, b // 16)
-                    buckets[bucket] += 1
-                    acc = sumas.setdefault(bucket, [0, 0, 0])
-                    acc[0] += r
-                    acc[1] += g
-                    acc[2] += b
-        except Exception:
-            continue
+    try:
+        with Image.open(ruta) as img:
+            rgba = img.convert("RGBA")
+            rgba.thumbnail((200, 200))
+            raw = rgba.tobytes()
+            for i in range(0, len(raw), 4):
+                r, g, b, a = raw[i], raw[i + 1], raw[i + 2], raw[i + 3]
+                if a < 180:
+                    continue
+                mx, mn = max(r, g, b), min(r, g, b)
+                if mx < 45 or mn > 215 or (mx - mn) < 40:
+                    continue
+                bucket = (r // 16, g // 16, b // 16)
+                buckets[bucket] += 1
+                acc = sumas.setdefault(bucket, [0, 0, 0])
+                acc[0] += r
+                acc[1] += g
+                acc[2] += b
+    except Exception:
+        return None
 
     if not buckets:
         return None
@@ -558,7 +585,30 @@ def _color_dominante_acento_en_imagenes(rutas_imagenes: List[Path]) -> Optional[
     if count < 12:
         return None
     sr, sg, sb = sumas[top_bucket]
-    return f"#{sr // count:02X}{sg // count:02X}{sb // count:02X}"
+    return f"#{sr // count:02X}{sg // count:02X}{sb // count:02X}", count
+
+
+def _color_dominante_acento_en_imagenes(rutas_imagenes: List[Path]) -> Optional[str]:
+    """Muestrea píxeles saturados de activos gráficos extraídos priorizando logos/banners de marca."""
+    prioritarias: List[Path] = []
+    secundarias: List[Path] = []
+    for ruta in rutas_imagenes:
+        stem = ruta.stem.lower()
+        if any(k in stem for k in ("logo", "footer", "banner")):
+            prioritarias.append(ruta)
+        else:
+            secundarias.append(ruta)
+
+    for grupo in (prioritarias, secundarias):
+        mejor_hex: Optional[str] = None
+        mejor_cnt = 0
+        for ruta in grupo:
+            res = _muestrear_color_acento_imagen(ruta)
+            if res and res[1] > mejor_cnt:
+                mejor_hex, mejor_cnt = res
+        if mejor_hex:
+            return mejor_hex
+    return None
 
 
 def _redondear_medio_pt(valor: float) -> float:
@@ -672,6 +722,7 @@ def extraer_tema_desde_pdf(
             ancho_pagina = 8.5
         if not (5.0 <= alto_pagina <= 22.0):
             alto_pagina = 11.0
+        ancho_pagina, alto_pagina = _normalizar_tamano_pagina(ancho_pagina, alto_pagina)
 
         # Muestrear hasta 10 páginas representativas (siempre incluye pág. 1 e interiores)
         num_pags = len(doc)
@@ -691,7 +742,8 @@ def extraer_tema_desde_pdf(
         tams_headings: List[float] = []
         headings_centrados = 0
         headings_totales = 0
-        sangria_detectada = False
+        parrafos_multilinea_cuerpo = 0
+        parrafos_con_sangria = 0
         ratios_interlineado: List[float] = []
 
         xs0_cuerpo: List[float] = []
@@ -767,13 +819,16 @@ def extraer_tema_desde_pdf(
                     ys0_cuerpo.append(by0)
                     ys1_cuerpo.append(by1)
 
-                # Detectar sangría de primera línea en párrafos multi-línea
-                if es_interior and len(lineas) >= 3:
-                    x_primera = lineas[0]["bbox"][0]
-                    x_resto = [ln["bbox"][0] for ln in lineas[1:]]
-                    x_base = min(x_resto)
-                    if 18.0 <= (x_primera - x_base) <= 50.0 and (max(x_resto) - x_base) <= 4.0:
-                        sangria_detectada = True
+                # Detectar sangría de primera línea de forma estadística en párrafos reales de cuerpo
+                if es_interior and len(lineas) >= 3 and (bx1 - bx0) >= pw * 0.55:
+                    if not re.match(r"^(?:\d+[\.\)]\s*|[•\-–—\*]\s+)", texto_bloque):
+                        x_primera = lineas[0]["bbox"][0]
+                        x_resto = [ln["bbox"][0] for ln in lineas[1:]]
+                        x_base = min(x_resto)
+                        if (max(x_resto) - x_base) <= 4.0:
+                            parrafos_multilinea_cuerpo += 1
+                            if 18.0 <= (x_primera - x_base) <= 50.0:
+                                parrafos_con_sangria += 1
 
                 # Muestrear spans para tipografía, colores y encabezados
                 prev_y0: Optional[float] = None
@@ -841,12 +896,22 @@ def extraer_tema_desde_pdf(
                             if abs(cx - pw / 2.0) <= 24.0:
                                 headings_centrados += 1
 
-        # Consolidar márgenes
+        sangria_detectada = (
+            parrafos_con_sangria >= 2
+            and parrafos_multilinea_cuerpo > 0
+            and (parrafos_con_sangria / parrafos_multilinea_cuerpo) >= 0.4
+        )
+
+        # Consolidar márgenes (percentiles para filtrar tablas o elementos flotantes fuera de caja)
         if xs0_cuerpo and xs1_cuerpo and ys0_cuerpo and ys1_cuerpo:
-            margen_izq = round(max(0.4, min(2.0, min(xs0_cuerpo) / 72.0)), 2)
-            margen_der = round(max(0.4, min(2.0, (w_pt - max(xs1_cuerpo)) / 72.0)), 2)
-            margen_sup = round(max(0.4, min(2.0, min(ys0_cuerpo) / 72.0)), 2)
-            margen_inf = round(max(0.4, min(2.0, (h_pt - max(ys1_cuerpo)) / 72.0)), 2)
+            x0_ref = _percentil(xs0_cuerpo, 0.10) if len(xs0_cuerpo) >= 5 else min(xs0_cuerpo)
+            x1_ref = _percentil(xs1_cuerpo, 0.90) if len(xs1_cuerpo) >= 5 else max(xs1_cuerpo)
+            y0_ref = _percentil(ys0_cuerpo, 0.05) if len(ys0_cuerpo) >= 5 else min(ys0_cuerpo)
+            y1_ref = _percentil(ys1_cuerpo, 0.95) if len(ys1_cuerpo) >= 5 else max(ys1_cuerpo)
+            margen_izq = round(max(0.4, min(2.0, x0_ref / 72.0)), 2)
+            margen_der = round(max(0.4, min(2.0, (w_pt - x1_ref) / 72.0)), 2)
+            margen_sup = round(max(0.4, min(2.0, y0_ref / 72.0)), 2)
+            margen_inf = round(max(0.4, min(2.0, (h_pt - y1_ref) / 72.0)), 2)
         else:
             margen_sup, margen_inf, margen_izq, margen_der = 0.85, 0.85, 1.0, 1.0
 
@@ -929,8 +994,21 @@ def extraer_tema_desde_pdf(
                 portada_imgs.append((xref, rect_rep))
 
         imagen_encabezado: Optional[str] = None
+        imagen_pie: Optional[str] = None
         banner_inferior: Optional[str] = None
         logo_portada: Optional[str] = None
+        mostrar_encabezado_en_portada = any(
+            0 in {p_idx for p_idx, _ in instancias_img.get(xref_h, [])}
+            for xref_h, _ in header_rects
+        )
+        footer_es_recurrente = any(
+            len({p_idx for p_idx, _ in instancias_img.get(xref_f, [])}) >= min_reps
+            for xref_f, _ in footer_rects
+        )
+        mostrar_pie_en_portada = footer_es_recurrente and any(
+            0 in {p_idx for p_idx, _ in instancias_img.get(xref_f, [])}
+            for xref_f, _ in footer_rects
+        )
 
         # 4a. Encabezado visual (imagen única o clúster compuesto renderizado a 300 DPI)
         if len(header_rects) == 1:
@@ -957,16 +1035,23 @@ def extraer_tema_desde_pdf(
                 f"Imagen de encabezado compuesta extraída ({len(header_rects)} elementos): {dest_img.name}"
             )
 
-        # 4b. Banner inferior / pie gráfico
+        # 4b. Banner inferior / pie gráfico recurrente
         if len(footer_rects) == 1:
             xref_f, _ = footer_rects[0]
             extr = meta_img[xref_f]
             ext = "." + str(extr.get("ext", "png")).lower().replace("jpeg", "jpg")
-            dest_img = carpeta_tema / f"banner_inferior{ext}"
+            nombre_pie = f"footer{ext}" if footer_es_recurrente else f"banner_inferior{ext}"
+            dest_img = carpeta_tema / nombre_pie
             dest_img.write_bytes(extr["image"])
             banner_inferior = dest_img.name
+            if footer_es_recurrente:
+                imagen_pie = dest_img.name
             imagenes_extraidas.append(dest_img)
-            detalles.append(f"Banner inferior extraído: {dest_img.name}")
+            detalles.append(
+                f"Pie de página gráfico recurrente extraído: {dest_img.name}"
+                if footer_es_recurrente
+                else f"Banner inferior extraído: {dest_img.name}"
+            )
         elif len(footer_rects) >= 2:
             ux0 = min(r.x0 for _, r in footer_rects)
             uy0 = min(r.y0 for _, r in footer_rects)
@@ -974,13 +1059,24 @@ def extraer_tema_desde_pdf(
             uy1 = max(r.y1 for _, r in footer_rects)
             clip = pymupdf.Rect(max(0.0, ux0 - 2.0), max(0.0, uy0 - 2.0), min(w_pt, ux1 + 2.0), min(h_pt, uy1 + 2.0))
             pix = p0.get_pixmap(clip=clip, dpi=300)
-            dest_img = carpeta_tema / "banner_inferior.png"
+            nombre_pie = "footer.png" if footer_es_recurrente else "banner_inferior.png"
+            dest_img = carpeta_tema / nombre_pie
             pix.save(str(dest_img))
             banner_inferior = dest_img.name
+            if footer_es_recurrente:
+                imagen_pie = dest_img.name
             imagenes_extraidas.append(dest_img)
             detalles.append(
-                f"Banner inferior compuesto extraído ({len(footer_rects)} elementos): {dest_img.name}"
+                f"Pie de página gráfico compuesto extraído ({len(footer_rects)} elementos): {dest_img.name}"
+                if footer_es_recurrente
+                else f"Banner inferior compuesto extraído ({len(footer_rects)} elementos): {dest_img.name}"
             )
+
+        # Garantizar márgenes seguros cuando hay activos gráficos recurrentes en header/footer
+        if imagen_encabezado and margen_sup < 1.15:
+            margen_sup = 1.15
+        if imagen_pie and margen_inf < 1.05:
+            margen_inf = 1.05
 
         # 4c. Logo de portada (solo zona superior/media-alta con proporción de logo, no títulos anchos)
         candidatos_logo = []
@@ -1062,6 +1158,9 @@ def extraer_tema_desde_pdf(
         "logo_portada": logo_portada,
         "banner_inferior": banner_inferior,
         "imagen_encabezado": imagen_encabezado,
+        "imagen_pie": imagen_pie,
+        "mostrar_encabezado_en_portada": mostrar_encabezado_en_portada,
+        "mostrar_pie_en_portada": mostrar_pie_en_portada,
     }
     ruta_json = carpeta_tema / "theme.json"
     ruta_json.write_text(json.dumps(datos_json, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
