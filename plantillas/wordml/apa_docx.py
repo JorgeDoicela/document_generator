@@ -799,9 +799,10 @@ def convertir_a_grises(carpeta_capturas, patrones=("*.png", "*.jpg", "*.jpeg")):
 def referencias(doc, bib=None, *, criterios=None, nueva_pagina=True, entradas=()):
     """Sección 'Referencias' (APA 7 alfabético o IEEE/Vancouver por orden de aparición).
     Incluye las fuentes de `bib` que se hayan citado; `entradas` añade referencias manuales."""
+    p_ref = titulo(doc, "Referencias", 1, criterios=criterios)
     if nueva_pagina:
-        salto_de_pagina(doc)
-    titulo(doc, "Referencias", 1, criterios=criterios)
+        # page_break_before evita páginas en blanco fantasma cuando el cuerpo llega al borde inferior
+        p_ref.paragraph_format.page_break_before = True
     textos = [bib.entrada(c) for c in bib.ordenadas()] if bib else []
     textos_manuales = list(entradas)
     if bib and bib.es_numerico:
@@ -1119,6 +1120,7 @@ if __package__ in (None, ""):
         caja_captura_evidencia,
         codigo_bloque,
         enunciado_formal,
+        ficha_usuario,
         insertar_indice_automatico,
         rellenar_indice,
         resumen_ejecutivo,
@@ -1137,6 +1139,7 @@ else:
         caja_captura_evidencia,
         codigo_bloque,
         enunciado_formal,
+        ficha_usuario,
         insertar_indice_automatico,
         rellenar_indice,
         resumen_ejecutivo,

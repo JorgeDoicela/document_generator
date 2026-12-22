@@ -124,3 +124,16 @@ Cuando el usuario pida "haz la tarea materias/<materia>/<carpeta>" (o similar):
 - Convertir a PDF siempre con `tareas.py pdf` o `generar`, nunca con `soffice` directo:
   un `.docx` mal formado puede hacer que LibreOffice llene `/tmp`.
 - Con python-docx, no dejar dos tablas seguidas sin un párrafo entre medias.
+
+## Referencia Rápida de API (Ahorro de Tokens — No leer módulos completos)
+
+- **Stack gráfico en `.venv`:** Usar `Pillow` (`plantillas/graficos/visual.py`: `dibujar_tarjeta_academica`, `dibujar_flecha`, `renderizar_flujo_horizontal`, `envolver_texto_pil`). No asumir `matplotlib` instalado.
+- **Firmas exactas de `plantillas/wordml/apa_docx.py`:**
+  - `doc, figura, tabla = nuevo_documento(titulo=..., materia=..., salida=..., tarea=AQUI, modalidad="individual"|"grupal", formato="ube-apa7"|TemaDocumental)`
+  - `figura(doc, numero, descripcion, archivo, nota, ancho=5.5)`
+  - `tabla(doc, numero, descripcion, encabezados, filas, anchos=None, estilo=None)` (suma de `anchos` ≈ `6.5` in en Letter con margen 1")
+  - `ficha_usuario(doc, titulo_ficha=..., campos=[(clave, valor), ...], imagen=ruta_opt, pie_imagen="", salto_antes=False)` (indivisible, bordes APA sobrios, separador post-tabla automático)
+  - `referencias(doc, bib, criterios="C5")` (aplica `page_break_before=True` sin páginas en blanco)
+- **Override de `TemaDocumental` con `dataclasses.replace(temas.cargar_tema("ube-apa7"), ...)`:**
+  - Campos clave: `encabezado_texto` (línea superior), `encabezado_subtitulo` (línea inferior), `alineacion_portada` (`"center"|"right"|"left"`), `logo_portada` (ruta PNG o `None`).
+- **Pre-auditoría PDF automática:** `tareas generar` / `tareas pdf` ejecuta `auditar_pdf_visual()` con `pymupdf` e imprime `[pdf-audit] N págs. | 0 en blanco | páginas con figuras: ...`. Inspeccionar visualmente solo portada + páginas con figuras/tablas críticas en lugar de leer todo el PDF como imágenes.

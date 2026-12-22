@@ -50,6 +50,7 @@ _AUTOR_CORPORATIVO = (
     r"[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+"
     r"(?:\s+(?:(?:de|del|la|las|los|el|y|e|of|for|and|the)\s+)*[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü'’-]+){2,}"
 )
+_CITA_NARRATIVA_CORP = re.compile(rf"({_AUTOR_CORPORATIVO})\s\(({_ANIO})")
 _CITA_NARRATIVA = re.compile(rf"({_APELLIDO})(?:\set\sal\.|\s(?:y|e|&)\s{_APELLIDO})?\s\(({_ANIO})")
 _PARENTESIS = re.compile(r"\(([^()]+)\)")
 _PARTE_CITA = re.compile(
@@ -148,8 +149,21 @@ def _limpiar_autor_narrativo(raw: str) -> str:
     return " ".join(partes)
 
 
+_DOS_AUTORES = re.compile(rf"^{_APELLIDO}\s+(?:y|e|&)\s+{_APELLIDO}$")
+
+
 def _citas(texto: str):
+    spans_corp: list[tuple[int, int]] = []
+    for m in _CITA_NARRATIVA_CORP.finditer(texto):
+        autor_limpio = _limpiar_autor_narrativo(m[1])
+        # No confundir "Apellido1 y Apellido2 (2021)" con un autor corporativo
+        if _DOS_AUTORES.match(autor_limpio) or len(autor_limpio.split()) < 3:
+            continue
+        spans_corp.append((m.start(), m.end()))
+        yield autor_limpio, m[2].replace(" ", "")
     for m in _CITA_NARRATIVA.finditer(texto):
+        if any(ini <= m.start() and m.end() <= fin for ini, fin in spans_corp):
+            continue
         yield _limpiar_autor_narrativo(m[1]), m[2].replace(" ", "")
     for m in _PARENTESIS.finditer(texto):
         for parte in m[1].split(";"):
@@ -699,14 +713,42 @@ def buscar_artefacto(carpeta: Path) -> Path | None:
     return max(candidatos, key=lambda p: p.stat().st_mtime)
 
 
+_PREPOSICIONES_SIGLA = {"de", "del", "la", "las", "los", "el", "y", "e", "en", "of", "the", "and", "for", "a", "al"}
+
+
+def _sigla_autor_referencia(entrada_norm: str) -> str:
+    """Extrae las iniciales del autor corporativo antes del paréntesis del año (p. ej. INEC)."""
+    cabecera = entrada_norm.split("(", 1)[0].strip(" .")
+    palabras_sig = [w for w in re.findall(r"[a-z0-9]+", cabecera) if w not in _PREPOSICIONES_SIGLA]
+    if len(palabras_sig) < 2:
+        return ""
+    return "".join(w[0] for w in palabras_sig)
+
+
 def _coincide(apellido: str, anio: str, referencia: str) -> bool:
     """¿La entrada de referencias empieza por ese autor (personal o institucional) y lleva ese año?"""
     entrada = rub.normalizar(referencia.lstrip("*"))
-    if re.search(r"\(" + re.escape(anio.lower()), entrada) is None:
+    anio_limpio = re.sub(r"\s+", "", anio.lower())
+    if anio_limpio == "s.f.":
+        patron_anio = r"\(\s*s\.\s?f\."
+    else:
+        m_base = re.match(r"^(\d{4}[a-z]?)", anio_limpio)
+        anio_base = m_base.group(1) if m_base else anio_limpio
+        patron_anio = r"\(\s*" + re.escape(anio_base)
+    if re.search(patron_anio, entrada) is None:
         return False
+
     autor_norm = rub.normalizar(apellido)
     if entrada.startswith(autor_norm):
         return True
+    # Soportar sigla explícita entre corchetes o acrónimo natural de autor corporativo (p. ej. INEC)
+    if len(autor_norm) >= 2 and " " not in autor_norm:
+        if f"[{autor_norm}]" in entrada:
+            return True
+        sigla_ref = _sigla_autor_referencia(entrada)
+        if sigla_ref and sigla_ref == autor_norm:
+            return True
+
     partes_autores = [
         p.strip()
         for p in re.split(r"\s+(?:y|e|&)\s+", re.sub(r"\s+et\s+al\.?$", "", autor_norm).strip())
@@ -722,6 +764,11 @@ def _coincide(apellido: str, anio: str, referencia: str) -> bool:
             for tok in (tokens[0], tokens[1]):
                 if re.match(rf"^{re.escape(tok)}(?:\s|,|\.|$)", entrada):
                     return True
+        elif len(tokens) >= 3 and " de " in cand:
+            # Soportar construcciones narrativas como "Po de De Bono (1998)" -> "De Bono"
+            sufijo = cand.split(" de ", 1)[1].strip()
+            if sufijo and entrada.startswith(sufijo):
+                return True
     return False
 
 

@@ -722,15 +722,31 @@ def aplicar_portada(
     img_logo = t.resolver_activo(t.logo_portada)
     if img_logo is None and not t.mostrar_encabezado_en_portada:
         img_logo = t.resolver_activo(t.imagen_encabezado)
+    # Compactación adaptativa de portada para garantizar 1 sola página en Word y LibreOffice
+    # (especialmente con títulos largos, logo circular o listas grupales de 4-6 integrantes).
+    n_integrantes_portada = len(lista_integrantes) if es_grupal else 1
+    es_portada_densa = (
+        len(titulo) > 45
+        or n_integrantes_portada >= 3
+        or (img_logo is not None and img_logo.exists())
+    )
+    esp_sup_eff = min(espacio_superior, 26) if es_portada_densa else espacio_superior
+    esp_tit_eff = 18 if len(titulo) > 45 else 28
+    esp_inf_eff = min(espacio_inferior, 14) if es_portada_densa else espacio_inferior
+
     p_top = doc.add_paragraph()
     p_top.alignment = alin_portada
-    p_top.paragraph_format.space_after = Pt(espacio_superior)
+    p_top.paragraph_format.line_spacing = 1.15
+    p_top.paragraph_format.space_before = Pt(0)
+    p_top.paragraph_format.space_after = Pt(esp_sup_eff)
     if img_logo and img_logo.exists():
         p_top.add_run().add_picture(str(img_logo), width=Inches(1.25))
 
     if subtitulo:
         p_sub = doc.add_paragraph()
         p_sub.alignment = alin_portada
+        p_sub.paragraph_format.line_spacing = 1.15
+        p_sub.paragraph_format.space_before = Pt(0)
         p_sub.paragraph_format.space_after = Pt(2)
         r_sub = p_sub.add_run(subtitulo.upper())
         bloques.fijar_fuente_run(r_sub, t.fuente)
@@ -739,15 +755,19 @@ def aplicar_portada(
 
     p_tit = doc.add_paragraph()
     p_tit.alignment = alin_portada
-    p_tit.paragraph_format.space_after = Pt(28)
+    p_tit.paragraph_format.line_spacing = 1.18
+    p_tit.paragraph_format.space_before = Pt(0)
+    p_tit.paragraph_format.space_after = Pt(esp_tit_eff)
     r_tit = p_tit.add_run(titulo)
     r_tit.bold = True
     bloques.fijar_fuente_run(r_tit, t.fuente)
-    r_tit.font.size = Pt(26)
+    r_tit.font.size = Pt(24 if len(titulo) > 60 else 26)
     r_tit.font.color.rgb = t.rgb_primario()
 
     p_lbl = doc.add_paragraph()
     p_lbl.alignment = alin_portada
+    p_lbl.paragraph_format.line_spacing = 1.15
+    p_lbl.paragraph_format.space_before = Pt(0)
     p_lbl.paragraph_format.space_after = Pt(4)
     if es_grupal:
         etiqueta_autor = f"{(grupo or 'GRUPO DE TRABAJO').upper()} — INTEGRANTES:"
@@ -763,6 +783,7 @@ def aplicar_portada(
     p_nom = doc.add_paragraph()
     p_nom.alignment = alin_portada
     p_nom.paragraph_format.line_spacing = 1.2
+    p_nom.paragraph_format.space_before = Pt(0)
     p_nom.paragraph_format.space_after = Pt(14)
     r_nom = p_nom.add_run("\n".join(lista_integrantes if es_grupal else lista_integrantes[:1]))
     bloques.fijar_fuente_run(r_nom, t.fuente)
@@ -782,7 +803,9 @@ def aplicar_portada(
 
     p_pie = doc.add_paragraph()
     p_pie.alignment = alin_portada
-    p_pie.paragraph_format.space_after = Pt(20 if mostrar_banner_en_cuerpo else espacio_inferior)
+    p_pie.paragraph_format.line_spacing = 1.2
+    p_pie.paragraph_format.space_before = Pt(0)
+    p_pie.paragraph_format.space_after = Pt(16 if mostrar_banner_en_cuerpo else esp_inf_eff)
     r_pie = p_pie.add_run("\n".join(lineas_pie))
     bloques.fijar_fuente_run(r_pie, t.fuente)
     r_pie.font.size = Pt(9.5)
@@ -802,7 +825,10 @@ def aplicar_portada(
         asunto=subtitulo or inst_final,
     )
 
-    doc.add_page_break()
+    p_brk = doc.add_page_break()
+    p_brk.paragraph_format.line_spacing = 1.0
+    p_brk.paragraph_format.space_before = Pt(0)
+    p_brk.paragraph_format.space_after = Pt(0)
     return doc
 
 

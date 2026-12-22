@@ -50,6 +50,54 @@ def _ruta_relativa(ruta: Path, raiz: Optional[Path] = None) -> str:
     return str(ruta_res)
 
 
+def auditar_pdf_visual(ruta_pdf: Path) -> dict:
+    """Pre-auditoría determinística con pymupdf (<0.2 s) para ahorrar tokens de visión.
+
+    Detecta páginas en blanco (ignorando encabezados/pies en el 12 % superior/inferior),
+    caracteres rotos (\\ufffd) y lista las páginas que contienen figuras en el cuerpo.
+    """
+    resultado = {
+        "paginas": 0,
+        "en_blanco": [],
+        "caracteres_rotos": [],
+        "paginas_con_figuras": [],
+    }
+    try:
+        import pymupdf
+    except ImportError:
+        return resultado
+
+    try:
+        with pymupdf.open(str(ruta_pdf)) as pdf:
+            resultado["paginas"] = len(pdf)
+            for idx, page in enumerate(pdf, 1):
+                rect = page.rect
+                y_min = rect.height * 0.12
+                y_max = rect.height * 0.88
+                clip_cuerpo = pymupdf.Rect(0, y_min, rect.width, y_max)
+                texto_cuerpo = page.get_text("text", clip=clip_cuerpo).strip()
+                if "\ufffd" in texto_cuerpo:
+                    resultado["caracteres_rotos"].append(idx)
+
+                tiene_img_cuerpo = False
+                for img_info in page.get_images(full=True):
+                    xref = img_info[0]
+                    for r_img in page.get_image_rects(xref):
+                        if r_img.y1 > y_min and r_img.y0 < y_max and (r_img.width * r_img.height) > 2500:
+                            tiene_img_cuerpo = True
+                            break
+                    if tiene_img_cuerpo:
+                        break
+
+                if tiene_img_cuerpo:
+                    resultado["paginas_con_figuras"].append(idx)
+                if not texto_cuerpo and not tiene_img_cuerpo:
+                    resultado["en_blanco"].append(idx)
+    except Exception:
+        return resultado
+    return resultado
+
+
 def convertir_pdf(documentos: List[Path], raiz: Optional[Path] = None) -> int:
     """Convierte cada archivo .docx a .pdf junto a él. Devuelve el número de fallos."""
     soffice = buscar_libreoffice()
@@ -110,12 +158,31 @@ def convertir_pdf(documentos: List[Path], raiz: Optional[Path] = None) -> int:
             pdf = docx.with_suffix(".pdf")
             if proc.returncode == 0 and pdf.exists() and pdf.stat().st_mtime >= docx.stat().st_mtime:
                 print(f"PDF generado: {_ruta_relativa(pdf, raiz)}")
-                # Copia de conveniencia a la carpeta Descargas/Downloads solo para tareas reales (nunca en tests)
                 en_test = (
                     "unittest" in sys.modules
                     or bool(os.environ.get("PYTEST_CURRENT_TEST"))
                     or plataforma.es_ruta_temporal(docx)
                 )
+                if not en_test:
+                    audit = auditar_pdf_visual(pdf)
+                    if audit["paginas"]:
+                        figs_txt = (
+                            ", ".join(str(p) for p in audit["paginas_con_figuras"])
+                            if audit["paginas_con_figuras"]
+                            else "ninguna"
+                        )
+                        print(
+                            f"  [pdf-audit] {audit['paginas']} págs. | "
+                            f"{len(audit['en_blanco'])} en blanco | "
+                            f"páginas con figuras: {figs_txt}"
+                        )
+                        if audit["en_blanco"]:
+                            blancos = ", ".join(str(p) for p in audit["en_blanco"])
+                            print(f"  [aviso-pdf] Página(s) en blanco detectada(s): {blancos}")
+                        if audit["caracteres_rotos"]:
+                            rotos = ", ".join(str(p) for p in audit["caracteres_rotos"])
+                            print(f"  [aviso-pdf] Caracteres rotos (U+FFFD) en página(s): {rotos}")
+                # Copia de conveniencia a la carpeta Descargas/Downloads solo para tareas reales (nunca en tests)
                 es_materia_real = (
                     docx.is_relative_to((raiz / "materias").resolve())
                     if raiz is not None

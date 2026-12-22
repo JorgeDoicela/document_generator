@@ -644,5 +644,115 @@ def dibujar_tarjeta_academica(
             ty += interlineado_cuerpo
 
 
+def dibujar_flecha(
+    draw: ImageDraw.ImageDraw,
+    origen: Tuple[int, int],
+    destino: Tuple[int, int],
+    *,
+    color: Union[str, Tuple[int, int, int]] = (71, 85, 105),
+    grosor: int = 4,
+    largo_punta: int = 18,
+    ancho_punta: int = 11,
+) -> None:
+    """Dibuja una flecha recta limpia anclada entre dos coordenadas exactas."""
+    import math
+
+    x1, y1 = origen
+    x2, y2 = destino
+    ang = math.atan2(y2 - y1, x2 - x1)
+    bx = x2 - largo_punta * math.cos(ang)
+    by = y2 - largo_punta * math.sin(ang)
+    draw.line([(x1, y1), (bx, by)], fill=color, width=grosor)
+    izq = (bx - ancho_punta * math.sin(ang), by + ancho_punta * math.cos(ang))
+    der = (bx + ancho_punta * math.sin(ang), by - ancho_punta * math.cos(ang))
+    draw.polygon([(x2, y2), izq, der], fill=color)
+
+
+def renderizar_flujo_horizontal(
+    etapas: List[Tuple[str, str]],
+    ruta_salida: Union[str, Path],
+    *,
+    titulo_diagrama: str = "",
+    pie_diagrama: str = "",
+    ancho: int = 2400,
+    alto: int = 660,
+) -> Path:
+    """Renderiza un diagrama de flujo horizontal sobrio de N etapas en PNG a 300 DPI (Pillow)."""
+    paleta = [
+        ((239, 246, 255), (59, 130, 246), (30, 58, 95)),
+        ((240, 253, 244), (34, 197, 94), (22, 101, 52)),
+        ((255, 251, 235), (217, 119, 6), (146, 64, 14)),
+        ((254, 242, 242), (220, 38, 38), (153, 27, 27)),
+        ((245, 243, 255), (124, 58, 237), (91, 33, 182)),
+    ]
+    img = Image.new("RGB", (ancho, alto), "white")
+    draw = ImageDraw.Draw(img)
+
+    def _cargar_sans(tamano: int, *, negrita: bool = False) -> Any:
+        ruta = plataforma.resolver_fuente_sans(bold=negrita)
+        if ruta:
+            try:
+                return ImageFont.truetype(str(ruta), tamano)
+            except OSError:
+                pass
+        return ImageFont.load_default()
+
+    f_tit_doc = _cargar_sans(28, negrita=True)
+    f_tit_card = _cargar_sans(23, negrita=True)
+    f_body = _cargar_sans(21, negrita=False)
+    f_pie = _cargar_sans(20, negrita=False)
+
+    y_cards_top = 110 if titulo_diagrama else 40
+    y_cards_bot = alto - (110 if pie_diagrama else 40)
+
+    if titulo_diagrama:
+        bb = draw.textbbox((0, 0), titulo_diagrama, font=f_tit_doc)
+        draw.text(((ancho - (bb[2] - bb[0])) // 2, 28), titulo_diagrama, font=f_tit_doc, fill=(15, 23, 42))
+
+    n = max(1, len(etapas))
+    margen = 48
+    gap = 56
+    cw = (ancho - 2 * margen - (n - 1) * gap) // n
+    ym = (y_cards_top + y_cards_bot) // 2
+
+    for i, (tit, desc) in enumerate(etapas):
+        bg, bd, col_t = paleta[i % len(paleta)]
+        x0 = margen + i * (cw + gap)
+        x1 = x0 + cw
+        dibujar_tarjeta_academica(
+            draw,
+            (x0, y_cards_top, x1, y_cards_bot),
+            tit,
+            desc,
+            fuente_titulo=f_tit_card,
+            fuente_cuerpo=f_body,
+            color_borde=bd,
+            color_fondo=bg,
+            color_titulo=col_t,
+            color_cuerpo=(30, 41, 59),
+            color_divisor=bd,
+            grosor_borde=3,
+            radio=14,
+            pad_x=22,
+            pad_y=24,
+        )
+        if i < n - 1:
+            dibujar_flecha(draw, (x1 + 8, ym), (x1 + gap - 8, ym), color=(71, 85, 105), grosor=5)
+
+    if pie_diagrama:
+        lineas_pie = envolver_texto_pil(draw, pie_diagrama, f_pie, ancho - 160)
+        py = y_cards_bot + 24
+        for ln in lineas_pie:
+            bb = draw.textbbox((0, 0), ln, font=f_pie)
+            draw.text(((ancho - (bb[2] - bb[0])) // 2, py), ln, font=f_pie, fill=(71, 85, 105))
+            py += 28
+
+    out = Path(ruta_salida)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out, dpi=(300, 300))
+    return out
+
+
+
 
 

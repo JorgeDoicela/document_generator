@@ -10,7 +10,7 @@ Centraliza la construcción tipográfica agnóstica de universidad o formato:
 import re
 import sys
 from pathlib import Path
-from typing import Any, List, Optional, Sequence, Union
+from typing import Any, List, Optional, Sequence, Tuple, Union
 
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
@@ -573,3 +573,183 @@ def aplicar_metadatos(
         props.keywords = ", ".join(palabras_clave)
     if comentarios:
         props.comments = comentarios
+
+
+def ficha_usuario(
+    doc: Any,
+    *,
+    titulo_ficha: str,
+    campos: Sequence[Tuple[str, str]],
+    imagen: Optional[Union[str, Path]] = None,
+    pie_imagen: str = "",
+    salto_antes: bool = False,
+    fuente: Optional[str] = None,
+    ancho_imagen: float = 1.38,
+) -> Any:
+    """Inserta una ficha editorial de perfil de usuario (con o sin fotografía) indivisible.
+
+    Aplica bordes horizontales sobrios estilo APA, layout fijo en dxa, protección
+    w:cantSplit + keep_with_next y párrafo separador post-tabla para LibreOffice.
+    """
+    from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
+
+    f_activa = fuente or _fuente_de_doc(doc, "Times New Roman")
+    ruta_img = Path(imagen) if imagen is not None else None
+    tiene_img = bool(ruta_img is not None and ruta_img.is_file())
+
+    p_enc = doc.add_paragraph()
+    p_enc.paragraph_format.space_before = Pt(8)
+    p_enc.paragraph_format.space_after = Pt(4)
+    p_enc.paragraph_format.line_spacing = 1.15
+    p_enc.paragraph_format.first_line_indent = Inches(0)
+    p_enc.paragraph_format.keep_with_next = True
+    if salto_antes:
+        p_enc.paragraph_format.page_break_before = True
+    r_enc = p_enc.add_run(titulo_ficha)
+    r_enc.bold = True
+    fijar_fuente_run(r_enc, f_activa)
+    r_enc.font.size = Pt(11)
+    r_enc.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
+
+    n_filas = max(1, len(campos))
+    n_cols = 3 if tiene_img else 2
+    anchos = (1.65, 1.25, 3.60) if tiene_img else (1.55, 4.95)
+
+    tbl = doc.add_table(rows=n_filas, cols=n_cols)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.autofit = False
+
+    tbl_pr = tbl._tbl.tblPr
+    for viejo in tbl_pr.findall(qn("w:tblBorders")):
+        tbl_pr.remove(viejo)
+    bdr = OxmlElement("w:tblBorders")
+    for lado, (val, sz, col) in (
+        ("top", ("single", "10", "1E293B")),
+        ("bottom", ("single", "10", "1E293B")),
+        ("left", ("none", "0", "auto")),
+        ("right", ("none", "0", "auto")),
+        ("insideH", ("single", "4", "CBD5E1")),
+        ("insideV", ("single", "4", "E2E8F0")),
+    ):
+        el = OxmlElement(f"w:{lado}")
+        el.set(qn("w:val"), val)
+        el.set(qn("w:sz"), sz)
+        el.set(qn("w:space"), "0")
+        el.set(qn("w:color"), col)
+        bdr.append(el)
+    tbl_pr.append(bdr)
+
+    for tag in ("w:tblW", "w:tblLayout"):
+        for viejo in tbl_pr.findall(qn(tag)):
+            tbl_pr.remove(viejo)
+    tbl_w = OxmlElement("w:tblW")
+    tbl_w.set(qn("w:w"), str(int(round(sum(anchos) * 1440))))
+    tbl_w.set(qn("w:type"), "dxa")
+    tbl_pr.insert(0, tbl_w)
+    layout = OxmlElement("w:tblLayout")
+    layout.set(qn("w:type"), "fixed")
+    tbl_pr.append(layout)
+
+    for viejo in tbl._tbl.findall(qn("w:tblGrid")):
+        tbl._tbl.remove(viejo)
+    grid = OxmlElement("w:tblGrid")
+    for a in anchos:
+        col_g = OxmlElement("w:gridCol")
+        col_g.set(qn("w:w"), str(int(round(a * 1440))))
+        grid.append(col_g)
+    tbl._tbl.insert(list(tbl._tbl).index(tbl_pr) + 1, grid)
+
+    def _fijar_celda(celda: Any, ancho_in: float, pad_lr: int = 100, pad_tb: int = 65) -> None:
+        tc_pr = celda._tc.get_or_add_tcPr()
+        for viejo in tc_pr.findall(qn("w:tcW")):
+            tc_pr.remove(viejo)
+        tc_w = OxmlElement("w:tcW")
+        tc_w.set(qn("w:w"), str(int(round(ancho_in * 1440))))
+        tc_w.set(qn("w:type"), "dxa")
+        tc_pr.append(tc_w)
+        for viejo in tc_pr.findall(qn("w:tcMar")):
+            tc_pr.remove(viejo)
+        mar = OxmlElement("w:tcMar")
+        for ld, vl in (("top", pad_tb), ("bottom", pad_tb), ("left", pad_lr), ("right", pad_lr)):
+            m = OxmlElement(f"w:{ld}")
+            m.set(qn("w:w"), str(vl))
+            m.set(qn("w:type"), "dxa")
+            mar.append(m)
+        tc_pr.append(mar)
+
+    if tiene_img and ruta_img is not None:
+        c_foto = tbl.cell(0, 0).merge(tbl.cell(n_filas - 1, 0))
+        c_foto.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        _fijar_celda(c_foto, anchos[0], pad_lr=80, pad_tb=80)
+        p_img = c_foto.paragraphs[0]
+        p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_img.paragraph_format.space_before = Pt(2)
+        p_img.paragraph_format.space_after = Pt(4 if pie_imagen else 0)
+        p_img.paragraph_format.line_spacing = 1.0
+        p_img.paragraph_format.first_line_indent = Inches(0)
+        p_img.add_run().add_picture(str(ruta_img), width=Inches(ancho_imagen))
+        if pie_imagen:
+            p_pie = c_foto.add_paragraph()
+            p_pie.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_pie.paragraph_format.space_before = Pt(0)
+            p_pie.paragraph_format.space_after = Pt(0)
+            p_pie.paragraph_format.line_spacing = 1.05
+            p_pie.paragraph_format.first_line_indent = Inches(0)
+            r_pie = p_pie.add_run(pie_imagen)
+            r_pie.bold = True
+            r_pie.italic = True
+            fijar_fuente_run(r_pie, f_activa)
+            r_pie.font.size = Pt(9.5)
+            r_pie.font.color.rgb = RGBColor(0x33, 0x41, 0x55)
+
+    idx_k = 1 if tiene_img else 0
+    idx_v = 2 if tiene_img else 1
+    for i, (clave, valor) in enumerate(campos):
+        fila = tbl.rows[i]
+        tr_pr = fila._tr.get_or_add_trPr()
+        cant_split = OxmlElement("w:cantSplit")
+        cant_split.set(qn("w:val"), "true")
+        tr_pr.append(cant_split)
+
+        c_k, c_v = fila.cells[idx_k], fila.cells[idx_v]
+        c_k.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        c_v.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        _fijar_celda(c_k, anchos[idx_k], pad_lr=90, pad_tb=65)
+        _fijar_celda(c_v, anchos[idx_v], pad_lr=100, pad_tb=65)
+
+        pk = c_k.paragraphs[0]
+        pk.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        pk.paragraph_format.space_before = Pt(0)
+        pk.paragraph_format.space_after = Pt(0)
+        pk.paragraph_format.line_spacing = 1.08
+        pk.paragraph_format.first_line_indent = Inches(0)
+        if i < n_filas - 1:
+            pk.paragraph_format.keep_with_next = True
+        rk = pk.add_run(clave)
+        rk.bold = True
+        fijar_fuente_run(rk, f_activa)
+        rk.font.size = Pt(10.0)
+        rk.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
+
+        pv = c_v.paragraphs[0]
+        pv.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        pv.paragraph_format.space_before = Pt(0)
+        pv.paragraph_format.space_after = Pt(0)
+        pv.paragraph_format.line_spacing = 1.12
+        pv.paragraph_format.first_line_indent = Inches(0)
+        if i < n_filas - 1:
+            pv.paragraph_format.keep_with_next = True
+        agregar_texto_enriquecido(
+            pv,
+            valor,
+            fuente=f_activa,
+            tamano=10.0,
+            color=RGBColor(0x11, 0x18, 0x27),
+        )
+
+    # Párrafo separador obligatorio después de cada tabla (regla anti-colisión LibreOffice)
+    p_sep = doc.add_paragraph()
+    p_sep.paragraph_format.space_before = Pt(0)
+    p_sep.paragraph_format.space_after = Pt(6)
+    p_sep.paragraph_format.line_spacing = 1.0
+    return tbl
