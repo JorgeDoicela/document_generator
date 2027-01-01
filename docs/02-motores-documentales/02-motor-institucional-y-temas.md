@@ -18,19 +18,25 @@ El sistema incluye dos presets oficiales integrados (`apa7` y `paper`) y carga d
 
 ### Esquema de `theme.json`
 
-Un tema personalizado se crea manualmente (`./tareas temas --crear mi-tema --base apa7|paper --local`) o se extrae automáticamente desde cualquier plantilla `.docx` o `.pdf` existente (`./tareas temas --extraer plantilla.pdf --nombre mi-tema`):
+Un tema personalizado se crea manualmente (`./tareas temas --crear mi-tema --base apa7|paper --local`, implementado por `temas.exportar_molde_tema()`) o se extrae automáticamente desde cualquier plantilla `.docx` o `.pdf` existente (`./tareas temas --extraer plantilla.pdf --nombre mi-tema`):
 
 | Clave JSON | Tipo | Uso |
 |---|---|---|
 | `hereda` | `str` | Preset base (`apa7` o `paper`). |
 | `fuente`, `tamano_cuerpo`, `tamano_h1..h3` | `str` / `float` | Jerarquía tipográfica de cuerpo y encabezados. |
 | `ancho_pagina`, `alto_pagina` | `float` | Dimensiones de página en pulgadas (`8.5 × 11.0` US Letter o `8.27 × 11.69` A4). |
-| `estilo_portada` | `"portada"` \| `"articulo"` | Página de portada separada (`portada`) o cabecera directa en página 1 con resumen (`articulo`). |
-| `interlineado`, `espacio_despues`, `margen_*` | `float` | Geometría de página (márgenes en pulgadas) y espaciado. |
+| `estilo_portada`, `alineacion_portada` | `str` | Portada separada (`portada`) o cabecera directa en pág. 1 (`articulo`); alineación `"right"`, `"center"` o `"left"`. |
+| `interlineado`, `espacio_despues`, `margen_*` | `float` | Geometría de página (márgenes en pulgadas) y espaciado entre párrafos. |
+| `alineacion_cuerpo`, `sangria_primera_linea`, `sangria_pulgadas` | `str` / `bool` / `float` | Alineación `"justify"` o `"left"` (APA 7 Sec. 2.23) y sangría de primera línea. |
+| `h1_centrado`, `h1_color_primario`, `norma_apa7` | `bool` | Comportamiento tipográfico de encabezados nivel 1 y adherencia APA 7. |
 | `color_primario`, `color_texto`, `color_secundario` | Hex (`#1B365D`) o RGB | Paleta cromática de títulos, portada y pies. |
 | `estilo_tabla` | `"apa"` \| `"grid"` | Estilo de tablas por defecto del tema. |
-| `logo_portada`, `imagen_encabezado`, `banner_inferior` | Ruta relativa opcional | Activos gráficos locales (escudo, membrete y banner inferior). |
-| `encabezado_texto`, `pie_texto` | `str` | Textos opcionales de encabezado y pie de página. |
+| `logo_portada`, `imagen_encabezado`, `imagen_pie`, `banner_inferior` | Ruta relativa opcional | Activos gráficos locales (escudo, membrete, pie gráfico y banner inferior). |
+| `encabezado_texto`, `encabezado_subtitulo`, `estilo_encabezado`, `pie_texto` | `str` | Textos y variante de encabezado (`"default"`, `"acento_derecho"`, `"linea_inferior"`) y pie de página. |
+| `mostrar_encabezado_en_portada`, `mostrar_pie_en_portada`, `distancia_encabezado`, `distancia_pie` | `bool` / `float` | Control de visibilidad en primera página y distancias de encabezado/pie en pulgadas. |
+
+> [!TIP]
+> Para sobreescribir puntualmente campos de un tema sin duplicar `theme.json`, `TemaDocumental` es un `dataclass(frozen=True)` compatible con `dataclasses.replace(temas.cargar_tema("mi-tema"), alineacion_portada="center", logo_portada=None)`.
 
 ---
 
@@ -91,4 +97,36 @@ El módulo `plantillas/wordml/omml.py` (re-exportado por `formato_institucional`
 * `parrafo_estructurado()`: fragmenta saltos de línea `\n` en párrafos independientes y aplica sangría francesa en viñetas (`•`, `-`, `*`), previniendo el estiramiento tipográfico en texto justificado.
 * `enunciado_formal()`: presenta consignas y enunciados sobre el lienzo limpio (sangría 0.25", etiqueta en negrita y texto en cursiva, sin recuadros ni barras laterales).
 * `tabla_academica()`: genera tablas con layout fijo (`w:tblLayout="fixed"`) y anchos proporcionales en estilo `apa` o `grid`.
-* `resumen_ejecutivo()`, `insertar_indice_automatico()`, `caja_captura_evidencia()`, `codigo_bloque()` y `aplicar_metadatos()`.
+* `ficha_usuario()`: genera bloques indivisibles (`w:cantSplit`) con pares `(clave, valor)`, imagen opcional y separador post-tabla automático.
+* `resumen_ejecutivo()`, `insertar_indice_automatico()`, `rellenar_indice()`, `caja_captura_evidencia()`, `codigo_bloque()` y `aplicar_metadatos()`.
+
+---
+
+## 6. Extractor Automático de Temas (`plantillas/estilos/extractor_tema.py`)
+
+El módulo `extractor_tema.py` analiza documentos de referencia reales (`.docx` o `.pdf`) para sintetizar un paquete de tema completo (`theme.json` + imágenes extraídas) sin edición manual:
+
+* **`extraer_tema(ruta_archivo, nombre=None, *, destino=None, privado=True)`:** despachador principal que detecta la extensión (`.docx` o `.pdf`) y delega en `extraer_tema_desde_docx()` o `extraer_tema_desde_pdf()`.
+* **Qué infiere automáticamente:**
+  - Geometría de página (`ancho_pagina`, `alto_pagina`) y márgenes (`margen_sup`, `margen_inf`, `margen_izq`, `margen_der`).
+  - Tipografía dominante (`fuente`, `tamano_cuerpo`, `tamano_h1..h3`), interlineado, sangría de primera línea y adherencia `norma_apa7`.
+  - Paleta cromática (`color_primario` filtrando blancos/negros/grises neutros, `color_texto`, `color_secundario`).
+  - Estilo de portada (`portada` vs. `articulo`) y estilo de tablas (`apa` vs. `grid`).
+  - Activos gráficos embebidos en WordML o PDF (membrete de encabezado —incluyendo composición de encabezados multiparte a 300 DPI—, `logo_portada`, `imagen_pie` y `banner_inferior`).
+* **Retorno (`ResultadoExtraccion`):** dataclass con `ruta_json`, `tema` (`TemaDocumental`), `imagenes_extraidas` y `detalles` (traza diagnóstica de los valores detectados). Por defecto guarda en `themes/local/<slug>/` (`privado=True`, ignorado por Git) o en `themes/<slug>/` si se pasa `--compartido` (`privado=False`).
+
+---
+
+## 7. Utilidades OpenXML Idempotentes (`plantillas/wordml/openxml_utils.py`)
+
+Centraliza la manipulación de bajo nivel del árbol XML de WordML compartida por `apa_docx.py`, `formato_institucional.py`, `bloques.py` y `tablas_docx.py`:
+
+* `fijar_fuente_rpr(rpr, nombre)` y `fijar_fuente_run(run, nombre)`: fijan la familia tipográfica simultáneamente en los 4 atributos `w:rFonts` (`ascii`, `hAnsi`, `cs`, `eastAsia`) para evitar sustituciones de fuente en LibreOffice.
+* `configurar_idioma_rpr(rpr, idioma)` y `configurar_doc_defaults(doc, fuente, tamano_cuerpo, idioma)`: establecen el idioma ortográfico (`es-ES` por defecto) y los estilos globales `w:docDefaults` del documento.
+* `agregar_campo_word(parrafo, instruccion, texto_previo, *, color)`: inserta campos dinámicos Word (`PAGE`, `NUMPAGES`, `TOC`) mediante nodos `w:fldChar` + `w:instrText`.
+* `set_borde_celda(celda, color, tam)` y `sombrear_celda(celda, hexcolor)`: aplican bordes perimetrales y relleno `w:shd` de forma idempotente sobre celdas de tabla.
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

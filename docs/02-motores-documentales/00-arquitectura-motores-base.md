@@ -96,3 +96,8 @@ Si se requiere lógica de maquetación personalizada para un formato nuevo (ej. 
    registrar_motor("revista", MotorRevista)
    ```
 5. Exportar el módulo en `plantillas/__init__.py`.
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

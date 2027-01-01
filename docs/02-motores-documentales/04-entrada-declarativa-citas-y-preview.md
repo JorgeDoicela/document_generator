@@ -104,7 +104,7 @@ El motor [comprobar.py](../../plantillas/auditoria/comprobar.py) detecta automá
 
 ## 3. Vista Previa Automática de Temas (`plantillas/estilos/preview_tema.py`)
 
-El módulo [preview_tema.py](../../plantillas/estilos/preview_tema.py) genera vistas previas dedicadas para validar temas personalizados (`themes/` y `themes/local/`) en portada, tipografía, tablas, OMML y código. Al exportar a PDF, el archivo `.docx` temporal se elimina automáticamente para conservar únicamente los `.pdf` limpios en `themes/.previews/`.
+El módulo [preview_tema.py](../../plantillas/estilos/preview_tema.py) expone `generar_preview_tema()` y `generar_previews()` (exportados a PDF mediante `exportar_preview_pdf()` en `cli/comandos_temas.py`) para validar temas personalizados (`themes/` y `themes/local/`) en portada, tipografía, tablas, OMML y código. Al exportar a PDF, el archivo `.docx` temporal se elimina automáticamente para conservar únicamente los `.pdf` limpios en `themes/.previews/`.
 
 ```bash
 # Generar vista previa (.pdf) de un tema personalizado específico
@@ -120,7 +120,7 @@ La carpeta de salida por defecto (`themes/.previews/`) está excluida en `.gitig
 
 ## 4. Catálogo Comparativo de Todos los Estilos (`tareas estilos`)
 
-Para consultar todas las opciones disponibles por componente (tablas `apa` vs. `grid`, terminales/código `light`/`dark`/`minimalista`, citación `apa7`/`ieee`/`vancouver`, bloques OMML/enunciados, temas documentales y portadas `individual` vs. `grupal`) y generar el muestrario visual completo en `.pdf`:
+Para consultar todas las opciones disponibles por componente (`obtener_catalogo_estilos()`) y generar el muestrario visual completo en `.pdf` (`generar_catalogo_estilos()`), cubriendo tablas `apa` vs. `grid`, terminales/código `light`/`dark`/`minimalista`, citación `apa7`/`ieee`/`vancouver`, bloques OMML/enunciados, temas documentales y portadas `individual` vs. `grupal`:
 
 ```bash
 # Ver el catálogo completo en consola con dónde se configura cada opción
@@ -129,3 +129,10 @@ Para consultar todas las opciones disponibles por componente (tablas `apa` vs. `
 # Generar muestrario visual comparativo en themes/.previews/catalogo_estilos.pdf
 ./tareas estilos --catalogo
 ```
+
+Para el detalle completo de la Representación Intermedia (`DocumentoIR`), generación BibTeX y compilación científica, consulta [05. Backends Científicos LaTeX y Typst](05-backends-cientificos-latex-typst.md).
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

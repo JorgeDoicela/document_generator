@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, TypedDict
 
 _PLANTILLAS_DIR = str(Path(__file__).resolve().parent.parent)
 if _PLANTILLAS_DIR not in sys.path:
@@ -50,13 +50,22 @@ def _ruta_relativa(ruta: Path, raiz: Optional[Path] = None) -> str:
     return str(ruta_res)
 
 
-def auditar_pdf_visual(ruta_pdf: Path) -> dict:
+class ResultadoAuditoriaPdf(TypedDict):
+    """Resultado estructurado de la pre-auditoría visual de un PDF."""
+
+    paginas: int
+    en_blanco: List[int]
+    caracteres_rotos: List[int]
+    paginas_con_figuras: List[int]
+
+
+def auditar_pdf_visual(ruta_pdf: Path) -> ResultadoAuditoriaPdf:
     """Pre-auditoría determinística con pymupdf (<0.2 s) para ahorrar tokens de visión.
 
     Detecta páginas en blanco (ignorando encabezados/pies en el 12 % superior/inferior),
     caracteres rotos (\\ufffd) y lista las páginas que contienen figuras en el cuerpo.
     """
-    resultado = {
+    resultado: ResultadoAuditoriaPdf = {
         "paginas": 0,
         "en_blanco": [],
         "caracteres_rotos": [],

@@ -7,9 +7,9 @@ La lógica interna del CLI se encuentra desacoplada en controladores de dominio 
 * `plantillas/cli/comandos_gestion.py`: Subcomandos administrativos (`verificar`, `materia`, `tarea`, `marcar`).
 * `plantillas/cli/comandos_documentales.py`: Subcomandos de compilación e inspección (`rubrica`, `esqueleto`, `generar`, `compilar`, `comprobar`, `verificar-citas`, `auditar`).
 * `plantillas/cli/comandos_temas.py`: Subcomandos de identidad visual y catálogo de estilos (`temas`, `estilos`).
-* `plantillas/cli/servicio_pdf.py`: Servicio aislado de conversión a PDF con LibreOffice headless y gestión de timeouts/cuotas de disco.
+* `plantillas/cli/servicio_pdf.py`: Servicio aislado de conversión a PDF con LibreOffice headless (`convertir_pdf`, `cmd_pdf`, `auditar_pdf_visual`) y gestión de timeouts/cuotas de disco.
 * `plantillas/cli/tablas.py`: Renderizado y formateo de la tabla de avance (`estado`).
-* `plantillas/tareas.py`: Despachador ligero y definidor del árbol de argumentos con `argparse`.
+* `plantillas/tareas.py`: Despachador ligero, definidor del árbol `argparse` y helpers compartidos (`slug_titulo`, `tipo_por_codigo`, `ruta_relativa`, `python_del_repo`, `cmd_pdf`).
 
 ---
 
@@ -63,7 +63,7 @@ Crea la estructura de una tarea dentro de una materia existente.
 * **Sintaxis:** `tareas tarea <materia> <código> "<Título Corto>" [--tipo <tipo>] [--enunciado <archivo>] [--modalidad {individual,grupal}] [--grupal] [--grupo <nombre>] [--integrantes <lista>] [--estudiante <nombre>] [--formato <tema>]`
 * **Argumentos y Opciones:**
   - `<materia>`: Nombre de la carpeta de la materia.
-  - `<código>`: Código identificador (solo letras, números, `.`, `_` o `-`). Los prefijos `A` (Actividad), `P` (Práctica) y `E` (Evaluación) se deducen automáticamente; para otros prefijos (p. ej. `TP1`, `CP1`) usa `--tipo` o se asigna `otro`.
+  - `<código>`: Código identificador (solo letras, números, `.`, `_` o `-`). Los prefijos `A` (Actividad), `P` (Práctica) y `E` (Evaluación) se deducen automáticamente; para otros prefijos (p. ej. `TP1`, `CP1`) usa `--tipo {actividad,practica,evaluacion,otro}` o se asigna `otro`.
   - `"<Título Corto>"`: Título del tema.
   - `--enunciado` / `-e <archivo>`: Copia un PDF o DOCX de enunciado/rúbrica directamente a `enunciado/` al crear la tarea.
   - `--modalidad {individual,grupal}`: Declara explícitamente el régimen de autoría (por defecto `individual`).
@@ -89,6 +89,7 @@ Inspecciona la rúbrica registrada en `TAREA.md` o importa una rúbrica oficial 
 * **Sintaxis:** `tareas rubrica <ruta_tarea> [--importar <archivo.docx|pdf>] [--forzar]`
 * **Opciones:**
   - `--importar <archivo>`: Parsea las tablas del documento `.docx` o `.pdf` especificado (fusionando tablas PDF partidas entre páginas consecutivas mediante PyMuPDF), detecta filas de criterios y puntajes, y sobreescribe la sección `## Rúbrica` de `TAREA.md`.
+  - `--forzar`: Sustituye los criterios existentes en `TAREA.md` aunque ya haya una rúbrica previa registrada.
 * **Salida sin opciones:** Imprime en terminal la tabla de criterios, su puntaje y su peso porcentual calculado.
 
 ---
@@ -161,10 +162,11 @@ Ejecuta una auditoría estática global recursiva de todas las tareas académica
 Convierte de forma aislada uno o más archivos `.docx` a PDF utilizando LibreOffice.
 
 * **Sintaxis:** `tareas pdf <archivo.docx | ruta_tarea>`
-* **Mecanismos de Seguridad:**
-  - Ejecución en subproceso con `start_new_session=True` para aislar grupos de procesos.
-  - Timeout configurable de 60 segundos por archivo para evitar bloqueos si LibreOffice entra en bucle.
-  - Perfil de usuario temporal aislado (`-env:UserInstallation=file:///tmp/...`) para no colisionar con instancias de LibreOffice del usuario.
+* **Mecanismos de Seguridad y Pre-Auditoría Visual (`plantillas/cli/servicio_pdf.py`):**
+  - Aislamiento de árbol de procesos multiplataforma: `start_new_session` / límite `RLIMIT_FSIZE` de 2 GiB (`LO_LIMITE_BYTES`) en POSIX, y `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` con terminación de árbol vía `taskkill /F /T` en Windows.
+  - Timeout de 300 segundos (`LO_TIMEOUT`) por archivo para evitar bloqueos si LibreOffice entra en bucle por XML mal formado.
+  - Perfil de usuario temporal único por ejecución bajo `plataforma.directorio_cache_base() / "lo-tmp"` (`~/.cache/lo-tmp` en POSIX o `%LOCALAPPDATA%\document_generator\lo-tmp` en Windows) para permitir conversiones concurrentes sin colisionar con sesiones interactivas de LibreOffice.
+  - **Pre-auditoría visual determinística (`auditar_pdf_visual`):** al finalizar cada conversión fuera de entorno de pruebas, inspecciona el PDF con `pymupdf` e informa total de páginas, páginas en blanco (ignorando márgenes de encabezado/pie del 12 % superior/inferior), caracteres rotos (`U+FFFD`) y listado de páginas con figuras en el cuerpo.
 
 ---
 
@@ -262,6 +264,34 @@ Audita en línea la autenticidad y existencia real de las referencias bibliográ
   - **Obras sin DOI/URL (OpenAlex y OpenLibrary):** Contrasta título, autor y año; si no existe coincidencia automática concluyente, emite `[AVISO]`.
 * **Opciones:**
   - `--estricto`: Devuelve código de salida `1` también ante `[AVISO]` (además de `[ERROR]`).
+
+---
+
+## 3. Referencia Completa de Variables de Entorno y `.env`
+
+El módulo `plantillas/nucleo/config.py` (funciones `resolver_raiz()`, `archivo_env()`, `cargar()`, `cargar_o_salir()`, `copiar_pdf_descargas_activo()` y excepción `ConfigError`) junto con `plantillas/nucleo/plataforma.py` leen la configuración desde `.env` (en la raíz del workspace) y desde variables de entorno del sistema operativo:
+
+| Variable | Origen | Obligatoria | Valor por Defecto | Propósito Técnico |
+|---|---|---|---|---|
+| `NOMBRE_ESTUDIANTE` | `.env` | Sí | — | Nombre completo del autor/estudiante para portadas individuales. |
+| `INSTITUCION` | `.env` | Sí | — | Nombre de la institución educativa u organización en portadas. |
+| `CARRERA` | `.env` | Sí | — | Carrera, facultad o área de pertenencia en portadas. |
+| `SUFIJO_ARCHIVOS` | `.env` | Sí | — | Sufijo aplicado a entregables individuales (`<CODIGO>_<Titulo>_<SUFIJO>`). |
+| `GRUPO_DEFECTO` | `.env` | No | `""` | Grupo fallback en tareas grupales si `TAREA.md` no lo declara. |
+| `INTEGRANTES_DEFECTO` | `.env` | No | `""` | Lista de integrantes separada por comas como fallback grupal. |
+| `TEMA_DEFECTO` | `.env` | No | `apa7` | Tema documental por defecto (`apa7`, `paper` o slug/ruta `theme.json`). |
+| `ESTILO_TABLA` | `.env` / SO | No | `apa` | Estilo global de tablas (`apa` 3 líneas o `grid` cuadrícula). |
+| `COPIAR_PDF_DESCARGAS` | `.env` / SO | No | `false` | Copia opt-in del PDF final a la carpeta de Descargas del sistema. |
+| `DOCUMENT_GENERATOR_HOME` | SO | No | Auto-detectada | Raíz explícita del workspace cuando el paquete corre instalado como wheel. |
+| `RUBRIC_DRIVEN_ENV` | SO | No | `<RAIZ>/.env` | Ruta alternativa al archivo `.env` (usada en pruebas aisladas o perfiles múltiples). |
+| `SOFFICE_BIN` | SO | No | Auto-detectado | Ruta explícita al binario `soffice` de LibreOffice. |
+| `LATEX_BIN` | SO | No | Auto-detectado | Ruta explícita al compilador LaTeX prioritario (`xelatex`, `lualatex`, `pdflatex`, `tectonic`). |
+| `TECTONIC_BUNDLE_URL` | SO | No | Por defecto de Tectonic | URL alternativa de bundle CTAN al compilar con `tectonic`. |
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)
 
 
 

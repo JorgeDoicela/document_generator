@@ -101,30 +101,37 @@ Los tres wrappers garantizan paso transparente de argumentos (`$@`, `%*` y `@arg
 Para evitar problemas de saltos de línea (CRLF vs LF) entre Windows y sistemas Unix, así como corrupción de archivos binarios, se establecieron políticas estrictas en `.gitattributes`:
 
 ```gitattributes
-# Normalización de texto por defecto a LF
+# Por defecto, normalizar saltos de línea a LF en checkout/commit
 * text=auto eol=lf
 
-# Scripts de Windows con CRLF obligatorio
+# Scripts ejecutables y de configuración
+*.sh text eol=lf
+.githooks/* text eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
-
-# Scripts Unix con LF obligatorio
-*.sh text eol=lf
+*.ps1 text eol=crlf
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
 Makefile text eol=lf
+tareas text eol=lf
 
-# Protección binaria estricta (sin conversión de caracteres)
+# Archivos binarios que no deben ser modificados por filtros de texto
 *.docx binary
 *.pdf binary
 *.png binary
 *.jpg binary
 *.jpeg binary
+*.zip binary
 ```
 
 ---
 
 ## 4. Detección Aislada de LibreOffice
 
-La exportación de archivos `.docx` a formato PDF requiere el motor de LibreOffice. El sistema implementa una resolución adaptativa y un mecanismo de ejecución sandbox en `plantillas/cli/servicio_pdf.py` (con aislamiento de grupo de procesos `os.setpgrp`, límite de tamaño `setrlimit` y control de timeout para evitar fugas de memoria o cierres de instancias del usuario):
+La exportación de archivos `.docx` a formato PDF requiere el motor de LibreOffice. El sistema implementa una resolución adaptativa y un mecanismo de ejecución sandbox en `plantillas/cli/servicio_pdf.py` (con aislamiento de grupo de procesos `os.setpgrp` y límite de cuota `setrlimit` de 2 GiB en POSIX, `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` y `taskkill /F /T` en Windows, timeout de 300 s, perfil temporal aislado por ejecución y pre-auditoría visual determinística `auditar_pdf_visual()` con `pymupdf` para detectar páginas en blanco, caracteres rotos `U+FFFD` y páginas con figuras):
 
 ```mermaid
 flowchart TD
@@ -156,3 +163,22 @@ Para garantizar que el repositorio clone y opere sin errores en entornos Windows
    - El índice de Git se audita continuamente para garantizar que no existan archivos con el mismo nombre y diferente capitalización (ej. `EJERCICIO.pdf` vs. `Ejercicio.pdf`).
 3. **Manejo de Aislamiento de Procesos en Windows:**
    - La capa de abstracción `plantillas/nucleo/plataforma.py` aplica banderas de creación `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` en `subprocess.Popen` y terminación limpia con `taskkill /F /T /PID` para erradicar procesos huérfanos de LibreOffice sin recurrir a llamadas exclusivas de POSIX (`os.killpg` o `resource.setrlimit`).
+
+---
+
+## 6. Capa de Abstracción del Sistema Operativo (`plantillas/nucleo/plataforma.py`)
+
+Toda lógica dependiente del SO se centraliza en `plataforma.py` para evitar condicionales dispersos en motores o CLI:
+
+| Categoría | Funciones Públicas |
+|---|---|
+| **Detección de SO y UTF-8** | `es_windows()`, `es_macos()`, `configurar_consola_utf8()`, `entorno_utf8()`. |
+| **Entorno Virtual y Rutas** | `ruta_python_venv()`, `comando_python_venv_relativo()`, `comando_copiar_env()`, `rutas_equivalentes()`, `nombre_proyecto()`, `directorio_cache_base()`, `es_ruta_temporal()`, `directorio_descargas()`. |
+| **Detección de Motores PDF** | `buscar_libreoffice()`, `listar_compiladores_latex()`, `buscar_compilador_latex()`, `buscar_typst()`, `instrucciones_instalacion_motor()`. |
+| **Aislamiento de Subprocesos** | `entorno_libreoffice()`, `kwargs_proceso_aislado()`, `terminar_arbol_procesos()`. |
+| **Resolución de Fuentes del Sistema** | `resolver_fuente_monospace()`, `resolver_fuente_sans()`. |
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

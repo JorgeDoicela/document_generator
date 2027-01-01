@@ -76,12 +76,17 @@ line-length = 100
 target-version = "py310"
 exclude = [
     ".venv",
+    ".git",
+    "__pycache__",
     "plantillas/tarea",
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B"]
+select = ["E", "W", "F", "I", "B"]
 ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["plantillas"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -176,6 +181,11 @@ Para mantener el código en estándares de producción continuos y preservar un 
 ### A. Metas de Automatización en `Makefile`:
 
 ```makefile
+help:         # Muestra la lista de targets disponibles
+setup:        # Inicializa el entorno (.venv, dependencias y .env)
+verificar:    # Valida herramientas (Python, LibreOffice, motores opcionales, .env)
+temas:        # Lista presets y temas documentales disponibles
+estado:       # Muestra la tabla de avance de todas las materias
 lint:         # Comprueba estilo y errores sintácticos con ruff
 typecheck:    # Verifica consistencia estática de tipos con mypy
 test:         # Ejecuta la suite de pruebas unitarias e integración (tests/)
@@ -212,3 +222,8 @@ El núcleo del framework genera siempre los archivos fuente (`.docx`, `.tex` + `
 
 - **Distinción entre ausencia de binario vs. error de compilación:** Si el compilador **no está instalado**, los motores científicos emiten `[aviso]` y devuelven código `0` (fallback limpio). Si el compilador **sí está instalado** pero la compilación falla por sintaxis o un activo roto, se emite `[error]` en `stderr` y el proceso devuelve código `1`.
 - **Diagnóstico unificado:** `tareas verificar` consulta `plataforma.instrucciones_instalacion_motor()` y muestra el estado y comando exacto de instalación para el sistema operativo en uso.
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

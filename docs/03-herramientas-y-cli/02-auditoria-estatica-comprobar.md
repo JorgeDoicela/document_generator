@@ -22,7 +22,7 @@ document.docx (ZIP Container)
 2. **Detección del Salto de Portada:** Identifica el primer párrafo que contenga un salto de página explícito (`w:br w:type="page"`). Todos los elementos previos son tratados como portada y excluidos del cómputo de palabras del cuerpo.
 3. **Omisión de Índices (TOC):** Si detecta instrucciones de campo de tipo tabla de contenido (`w:instrText` con `TOC`), suspende el cómputo hasta el cierre del bloque.
 4. **Procesamiento de Secciones y Encabezados:**
-   - Detecta párrafos con estilos `Heading 1`, `Heading 2` o `Heading 3`.
+   - Detecta párrafos con estilos `Heading 1`..`Heading 9` y sus equivalentes localizados en español (`Título 1`..`Título 9`).
    - Lee marcadores `w:bookmarkStart` presentes en el párrafo del encabezado.
    - Extrae el prefijo `rubrica_` y asigna los identificadores (`C1`, `C2`...) a la sección activa.
    - Si el marcador tiene el sufijo `_todo` (`rubrica_C5_todo`), se registra en el conjunto global de criterios transversales `a.transversales`.
@@ -105,3 +105,35 @@ Durante el recorrido del árbol OpenXML en `analizar(ruta_docx)`, el motor inspe
 | **Fuga de comandos LaTeX crudos** | Texto de párrafos (`w:t`) y bloques matemáticos OMML (`m:t`) | Comandos LaTeX sin normalizar (`\forall`, `\text{}`, `\mathcal{}`, `\implies`, etc.) que generan `¿` en PDF; bloqueado como `[error]`. |
 | **Pies de figura duplicados o doble punto** | Párrafos que inician con `Figura` (`w:t`) | Prefijo redundante (`Figura: Figura N.`) o cierre con doble punto (`..`); reportado en `avisos_tipograficos`. |
 | **Duplicación en encabezados y pies de página** | `sec.header` y `sec.footer` (`w:instrText`, `w:drawing`) | Más de un campo `PAGE` o más de un elemento `w:drawing` en un mismo párrafo. |
+
+---
+
+## 3. Auditoría Agnóstica del Motor sobre `DocumentoIR` (`analizar_ir` y `comprobar_ir`)
+
+Cuando una tarea utiliza el flujo declarativo (`documento.md`) compilado hacia **LaTeX** (`.tex`) o **Typst** (`.typ`), no existe un árbol OpenXML que inspeccionar. En esos casos, `comprobar.py` audita directamente la Representación Intermedia tipada (`DocumentoIR` producida por `plantillas/nucleo/ir_documento.py`):
+
+* `buscar_docx(carpeta)` y `buscar_artefacto(carpeta)`: localizan automáticamente el entregable más reciente (`.docx` o bien `.docx`/`.tex`/`.typ`) en la carpeta de la tarea.
+* `analizar_ir(doc_ir)`: recorre bloques `EncabezadoIR`, `ParrafoIR`, `TablaIR`, `FiguraIR`, `EcuacionIR`, `ListaItemIR` y `referencias` para construir el mismo objeto `Analisis` que produce `analizar(ruta_docx)`.
+* `cruzar(criterios, analisis)`, `formato_puntaje(criterio)`, `comprobar_ir(carpeta, doc_ir, artefacto)` y `actualizar_tarea(carpeta, informe)`: aplican exactamente las mismas reglas de cobertura de rúbrica (`C1`, `C2`..., transversales), proporcionalidad de palabras, detección de pendientes y correspondencia de citas, actualizando la columna "Dónde se cumple" de `TAREA.md`.
+* `auditar_todo(raiz_materias, solo_materia=None)`: ejecuta la auditoría global recursiva sobre todas las tareas de `materias/` (soportando indistintamente `.docx`, `.tex` y `.typ`) y emite el reporte tabular consolidado mediante `imprimir_auditoria_global()`.
+
+---
+
+## 4. Verificación Real de Citas en Línea (`plantillas/auditoria/verificador_citas.py`)
+
+Como complemento a la auditoría biyectiva local, `verificador_citas.py` valida la existencia real de las referencias bibliográficas contra fuentes externas autorizadas para prevenir citas inexistentes o DOIs reciclados:
+
+| Tipo de Referencia | Proveedor Consultado | Criterio de `[ERROR]` | Criterio de `[AVISO]` |
+|---|---|---|---|
+| **Con DOI** | Crossref REST API | HTTP 404 (DOI inexistente) o título/metadatos incompatibles con la obra citada (DOI reciclado). | Error transitorio de red o timeout. |
+| **Con URL** | Solicitud HTTP directa | HTTP 404 / 410 o fallo de resolución DNS. | Bloqueo anti-bot (`403` / `429`) o redirección ambigua que requiere revisión manual. |
+| **Sin DOI ni URL** | OpenAlex y OpenLibrary | — | Sin coincidencia automática concluyente por título, autor y año. |
+
+* **Modelos y Extractores:** `RespuestaHTTP`, `ResultadoReferencia`, `InformeVerificacionCitas` y helpers `extraer_doi()`, `extraer_url()`, `extraer_anio()`, `extraer_tokens_significativos()`, `extraer_consulta_titulo_autor()`.
+* **Puntos de entrada:** `verificar_docx()`, `verificar_ir()`, `verificar_markdown()` y `verificar_referencias()` (con paralelismo configurable vía `max_workers` y cliente HTTP inyectable `fetcher` para pruebas unitarias deterministas sin acceso a red).
+* **Integración CLI:** invocable de forma independiente (`tareas verificar-citas <objetivo> [--estricto]`) o acoplada mediante `--verificar-citas` en `generar`, `compilar` y `comprobar`.
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

@@ -9,8 +9,7 @@ Los módulos `plantillas/wordml/tablas_docx.py` (WordML puro, sin dependencia de
 Para evidenciar la ejecución de scripts, programas en C, entornos interactivos y pseudocódigo (ej. PSeInt CLI), el sistema implementa un motor de captura sintética a 300 DPI con super-sampling 2x y tarjeta estilo ventana de terminal moderna.
 
 ### Características Principales
-* **Sanitización de Mojibake:** Erradica fallos históricos de codificación mixta (Latin-1/UTF-8) donde caracteres acentuados o especiales se corrompen en terminales de Linux (`AUTENTICACIÓN`, `contraseña`, `ÉXITO`).
-* **Supresión de Secuencias ANSI:** Limpia secuencias de escape de control de cursor (`\x1b[?25h`, códigos de color VT100, posicionamiento de cursor).
+* **Sanitización de Mojibake y ANSI (`sanitizar_salida_terminal`):** Erradica fallos históricos de codificación mixta (Latin-1/UTF-8) donde caracteres acentuados o especiales se corrompen en terminales de Linux (`AUTENTICACIÓN`, `contraseña`, `ÉXITO`), y limpia secuencias de escape VT100/control de cursor (`\x1b[?25h`, códigos de color, posicionamiento de cursor).
 * **Resaltado Configurable (`reglas_resaltado`):** Permite pasar un diccionario propio de tokens para éxito, alerta y palabras clave o utilizar el perfil genérico `REGLAS_RESALTADO_DEFECTO`.
 * **Renderizado Dual Instantáneo:**
   * **Modo Oscuro (`Temas.DARK`):** Paleta Tokyo Night / Dark Slate, óptima para lectura digital y estética de laboratorio de ciberseguridad.
@@ -83,7 +82,7 @@ Tanto `plantillas/wordml/apa_docx.py` como `plantillas/wordml/formato_institucio
 
 * **Layout Fijo en OpenXML (`w:tblLayout="fixed"`):** Toda tabla establece explícitamente `w:tblLayout w:type="fixed"`, `w:tblW`, `w:tblGrid/w:gridCol` y `w:tcW` en twips (`dxa`) por celda, asegurando fidelidad estricta entre Microsoft Word y LibreOffice Writer.
 * **Cálculo Proporcional Automático (`_calcular_anchos_proporcionales`):** Cuando no se suministran `anchos=[...]`, el motor calcula automáticamente el ancho de cada columna según la longitud media y el token indivisible más largo (ej. URIs RDF o identificadores), previniendo cortes de palabra en tablas densas.
-* **Tipografía Configurable:** `tabla_academica()` / `inst.tabla()` exponen `anchos`, `tamano_cabecera` y `tamano_cuerpo` para tablas técnicas con columnas estrechas.
+* **Tipografía Configurable y Primitivas de `tablas_docx.py`:** `tabla_academica()` / `inst.tabla()` exponen `anchos`, `tamano_cabecera` y `tamano_cuerpo`. El módulo `plantillas/wordml/tablas_docx.py` expone además `resolver_estilo_tabla()`, `set_borde_celda_especifico()`, `sombrear_celda_word()` y `agregar_texto_enriquecido_celda()` sin requerir `Pillow`.
 
 ```python
 # En formato_institucional.py / bloques.py (por defecto según el tema, con anchos fijos opcionales)
@@ -116,9 +115,15 @@ Los generadores de diagramas (mapas conceptuales, diagramas de flujo comunicativ
 * **Cero Barras Laterales de Acento ("Estética IA"):** Se prohíbe el uso de franjas o barras verticales coloreadas adheridas al borde izquierdo de tarjetas o nodos (`border-l-*`). Cada nodo emplea un contorno perimetral uniforme y fino (`2 px`), fondo blanco o tinte institucional tenue, jerarquía tipográfica y un separador horizontal discreto.
 * **Resolución Vectorial y Alta Definición:** Exportación obligatoria a 300 DPI (`dpi=(300, 300)`).
 
-### Primitivas Canónicas para Tarjetas Académicas (`dibujar_tarjeta_academica` y `envolver_texto_pil`)
+### Primitivas Canónicas para Diagramación Académica (`plantillas/graficos/visual.py`)
 
-El módulo `plantillas/graficos/visual.py` expone dos funciones reutilizables sobre Pillow para estandarizar todos los nodos de diagramas con ajuste exacto de texto en píxeles (cero colisión con bordes):
+El módulo `plantillas/graficos/visual.py` expone primitivas reutilizables sobre Pillow con ajuste exacto de texto en píxeles (cero colisión con bordes):
+
+* `envolver_texto_pil(draw, texto, fuente, ancho_max)`: envuelve cadenas respetando el ancho real en píxeles de la fuente activa.
+* `dibujar_tarjeta_academica(...)`: dibuja nodos sobrios con borde uniforme, fondo limpio, cabecera tipográfica y divisor horizontal discreto.
+* `dibujar_flecha(draw, origen, destino, *, color, grosor, largo_punta, ancho_punta)`: traza conectores dirigidos con punta vectorial proporcional entre nodos.
+* `renderizar_flujo_horizontal(etapas, ruta_salida, *, titulo_diagrama, pie_diagrama, ancho, alto)`: compone diagramas de flujo secuenciales en múltiples etapas a 300 DPI.
+* `renderizar_diagrama_marco_formal(...)` y `renderizar_diagrama_marcos_jerarquicos(...)`: generan diagramas estructurados de marcos (*frames*) y jerarquías conceptuales.
 
 ```python
 from plantillas.graficos.visual import dibujar_tarjeta_academica
@@ -146,3 +151,8 @@ Por defecto, `apa_docx.nombre_entregable()` y `tareas generar --desde-md` nombra
 * **Entregas Grupales:** `<CODIGO>_<Titulo_Corto>_<Grupo>.(docx|pdf|tex|typ)` (ej. `P2_Redes_Grupo_1.pdf`).
 * **Override por Consigna Docente:** Cuando la plataforma o el docente exija explícitamente una nomenclatura distinta (p. ej. `snake_case` como `nombre_apellido_tarea_practica_2.pdf` o `grupo_1_clase_practica_3.pdf`), se declara mediante `salida:` en `documento.md` o `SALIDA` en `generar_documento.py`.
 * **Exportación Opt-in a Descargas:** Si `COPIAR_PDF_DESCARGAS=true` está habilitado en `.env`, se copia **un único archivo PDF** por entrega final a la carpeta Descargas del sistema, sin alias duplicados ni `.docx` temporales.
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

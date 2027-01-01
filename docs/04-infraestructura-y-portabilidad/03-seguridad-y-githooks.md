@@ -26,7 +26,7 @@ El archivo `.env` almacena la configuración de identidad del estudiante que se 
 Para mitigar el riesgo de que un usuario ejecute `git add -f .env` o intente subir credenciales de forma involuntaria, el repositorio provee un hook de seguridad automatizado en `.githooks/pre-commit`.
 
 ### Activación Automática:
-Al ejecutar `./setup.sh` o `setup.bat`, se ejecuta la directiva de Git:
+Al ejecutar `./setup.sh`, `.\setup.ps1` o `setup.bat`, se ejecuta la directiva de Git:
 ```bash
 git config core.hooksPath .githooks
 ```
@@ -62,9 +62,17 @@ exit 0
 
 ---
 
-## 3. Política de Privacidad del Repositorio
+## 3. Política de Privacidad del Repositorio y Controles Adicionales
 
 El repositorio está diseñado para operar de forma segura en modalidad **Pública (Open Source)**:
 
 1. **Aislamiento de Workspace y Datos Privados:** `.env`, `materias/*`, `themes/local/*` y `themes/.previews/*` (conservando solo sus `.gitkeep`) permanecen ignorados en `.gitignore`.
 2. **Protección de Propiedad Intelectual:** Los enunciados docentes, entregables personales y logos institucionales propios nunca se versionan en el repositorio público.
+3. **Exportación a Descargas Opt-in:** La copia automática del PDF final a la carpeta de Descargas del usuario permanece desactivada por defecto (`COPIAR_PDF_DESCARGAS=false`) y nunca se ejecuta en entornos de pruebas (`unittest` / `pytest` / rutas temporales).
+4. **Validación de Rutas en CLI:** Los comandos de creación y gestión (`cmd_materia`, `cmd_tarea`) validan nombres y rutas para prevenir *path traversal* fuera de `materias/`.
+5. **Reporte de Vulnerabilidades:** Consulta la política completa en [SECURITY.md](../../SECURITY.md).
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

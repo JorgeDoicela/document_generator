@@ -144,3 +144,20 @@ stateDiagram-v2
 
 > [!IMPORTANT]
 > El subcomando `tareas marcar <tarea> lista` valida previamente la auditoría estática. Si existen criterios sin cubrir o errores de citas pendientes, el comando rechaza la transición de estado a menos que se fuerce explícitamente con la bandera `--forzar`.
+
+---
+
+## 6. API de Parseo, Scaffolding y Moldes Base
+
+| Módulo / Plantilla | Símbolos Públicos y Responsabilidad |
+|---|---|
+| `plantillas/auditoria/ficha.py` | Lectura/escritura de fichas (`leer_materia`, `ruta_ficha_materia`, `leer_tarea`, `leer_tarea_opcional`, `marcar_estado`), parseo de campos y tablas Markdown (`sin_comentarios`, `reemplazar_campo`, `celdas`, `es_separador`, `escapar_celda`, `leer_fecha`, `leer_extension`) y resolución de autoría multi-motor (`es_grupo_excluido`, `normalizar_autoria`, `MetadatosEditorial`, `resolver_metadatos_ir`). |
+| `plantillas/auditoria/rubrica.py` | Extracción y serialización de rúbricas (`Criterio`, `leer`, `importar`, `importar_docx`, `importar_pdf`, `como_tabla`, `escribir`, `formatear_puntaje`, `normalizar`, `numero`). |
+| `plantillas/auditoria/esqueleto.py` | Generación ponderada de secciones (`titulo_de`, `bloque`, `aplicar`) con respaldo `.bak` ante sobreescritura con `--forzar`. |
+| `plantillas/materia/MATERIA.md` | Molde base utilizado por `tareas materia` al inicializar una nueva asignatura. |
+| `plantillas/tarea/TAREA.md` y `generar_documento.py` | Moldes base instanciados por `tareas tarea` (incluidos en `package-data` de `pyproject.toml`). |
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

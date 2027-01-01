@@ -1,6 +1,6 @@
-# Motor Documental APA 7 (`plantillas.apa_docx`)
+# Motor Documental APA 7 (`plantillas.wordml.apa_docx`)
 
-El módulo `plantillas.apa_docx` proporciona una API en Python para la composición automatizada de documentos técnicos y académicos rigurosamente apegados a las normas **APA 7 (7.ª edición)** para trabajos de estudiantes universitarios.
+El módulo `plantillas.wordml.apa_docx` (re-exportado en la fachada pública como `plantillas.apa_docx`) proporciona una API en Python para la composición automatizada de documentos técnicos y académicos rigurosamente apegados a las normas **APA 7 (7.ª edición)** para trabajos de estudiantes universitarios, además de aceptar cualquier `TemaDocumental` personalizado mediante el parámetro `formato`.
 
 ---
 
@@ -103,51 +103,65 @@ referencias(doc, bib, criterios="C4")
 ```
 
 Propiedades automáticas de la lista de referencias:
-* Comienza en una página nueva tras un salto de sección o página.
+* Comienza en una página nueva mediante `page_break_before=True` sobre el encabezado `Referencias` (sin párrafos vacíos que produzcan páginas en blanco; desactivable con `nueva_pagina=False`).
 * Título centrado en negrita: `Referencias`.
-* Ordenación alfabética estricta por primer apellido del autor principal.
+* Ordenación alfabética estricta por primer apellido del autor principal (en `apa7`) o por orden de citación (en `ieee` y `vancouver`).
 * Sangría francesa (*hanging indent*) de 0.5 pulgadas.
-* Solo incluye fuentes que hayan sido citadas en el texto (evitando referencias artificiales).
+* Solo incluye fuentes que hayan sido citadas en el texto (o las recibidas explícitamente vía `entradas=...`).
 * Si se proporciona `criterios="C4"`, vincula el criterio de bibliografía de la rúbrica a esta sección.
 
 ---
 
-## 4. Figuras y Tablas Académicas
+## 4. Figuras, Tablas Académicas y Fichas de Usuario
 
-El módulo incorpora generadores con numeración secuencial automática, título en cursiva y notas al pie:
+`nuevo_documento()` devuelve la tupla `(doc, figura, tabla)`, donde `figura` es un ayudante ligado a `carpeta_capturas` y `tabla` hereda el estilo de tabla del tema activo (por defecto `apa`).
 
-### Figuras:
+### Figuras (`figura`):
 ```python
+doc, figura, tabla = nuevo_documento(
+    titulo="Análisis de Topología SOC",
+    materia="Seguridad de Redes",
+    salida=AQUI / "informe.docx",
+    tarea=AQUI,
+    formato="apa7",  # o nombre/instancia de TemaDocumental
+)
+
 figura(
     doc,
-    ruta_imagen=AQUI / "capturas" / "topologia.png",
-    titulo_figura="Diagrama de red del laboratorio SOC",
+    numero=1,
+    descripcion="Diagrama de red del laboratorio SOC",
+    archivo="topologia.png",  # se resuelve en carpeta_capturas o ruta directa
     nota="Elaboración propia mediante captura del simulador GNS3.",
-    ancho_pulgadas=5.5
+    ancho=5.5,
 )
 ```
 
-### Tablas:
+### Tablas (`tabla`):
 ```python
 tabla(
     doc,
+    numero=1,
+    descripcion="Comparativa de rendimiento en detección de anomalías",
     encabezados=["Métrica", "Algoritmo A", "Algoritmo B"],
     filas=[
         ["Precisión", "98.4%", "91.2%"],
         ["Recall", "96.1%", "89.5%"],
-        ["F1-Score", "97.2%", "90.3%"]
+        ["F1-Score", "97.2%", "90.3%"],
     ],
-    titulo_tabla="Comparativa de rendimiento en detección de anomalías",
-    nota="Datos obtenidos tras 50 épocas de entrenamiento en el dataset CICIDS2017."
+    anchos=[2.5, 2.0, 2.0],  # opcional; suma ~6.5 in en US Letter con margen de 1"
+    estilo=None,             # None hereda del tema; admite "apa" o "grid"
 )
 ```
-Las tablas se maquetan con el estilo APA: bordes horizontales superior, de cabecera e inferior, sin bordes verticales divisorios.
+Las tablas se maquetan con layout fijo (`w:tblLayout="fixed"`) en estilo APA (bordes horizontales superior, de cabecera e inferior, sin bordes verticales divisorios) o Grid según configuración.
+
+### Fichas de Usuario (`bloques.ficha_usuario`):
+Re-exportada desde `plantillas.wordml.bloques`, permite renderizar perfiles o fichas estructuradas indivisibles (`w:cantSplit`) con bordes APA sobrios, lista de tuplas `campos=[(clave, valor), ...]`, imagen opcional (`imagen`, `pie_imagen`) y separador automático posterior para evitar dos tablas consecutivas sin párrafo intermedio.
 
 ---
 
-## 5. Portada y Modalidad (Individual vs. Grupal)
+## 5. Portada, Modalidad y Overrides de Encabezado
 
-La función `nuevo_documento()` soporta de forma nativa ambas modalidades de autoría universitaria:
+La función `nuevo_documento()` soporta de forma nativa ambas modalidades de autoría universitaria y parámetros opcionales de portada y encabezado (`formato`, `resumen`, `palabras_clave`, `unidad`, `tipo_actividad`, `encabezado_titulo`, `encabezado_subtitulo`):
 
 * **Modalidad Individual:**
   - Extrae `NOMBRE_ESTUDIANTE` de `.env` o del parámetro `nombre`.
@@ -159,3 +173,16 @@ La función `nuevo_documento()` soporta de forma nativa ambas modalidades de aut
   - Compone la portada APA 7 para múltiples autores: Título, Nombre del Grupo (ej. `Grupo 1`), lista de integrantes completa, Afiliación institucional, Materia, Docente y Fecha.
   - El entregable se nombra: `<base>_<GRUPO>.docx` (ej. `CP1_Titulo_Grupo_1.docx`).
   - Las propiedades del documento WordML (`doc.core_properties.author`) registran a todos los integrantes para preservar la autoría académica en los metadatos.
+
+---
+
+## 6. Utilidades Auxiliares y Catálogo de Fuentes (`fuentes_comunes.py`, `bibliografia.py`)
+
+* **Helpers de `apa_docx.py`:** `fecha_portada()` y `fecha_hoy()` (formateo de fechas en español para portada), `transversal()`, `vinieta()`, `codigo()`, `salto_de_pagina()`, `referencia()`, `leer_fuente()` (carga de código fuente externo para incrustar en bloques), `convertir_a_grises()` (conversión de capturas a escala de grises si la consigna lo exige) y `guardar_documento()`.
+* **Helpers de `plantillas/nucleo/bibliografia.py`:** `normalizar_estilo_citacion()`, `apellido_autor()`, `autor_ieee()`, `autor_vancouver()`, `clave_alfabetica()` y `unir_autores()`, encargados de la normalización de apellidos compuestos, ordenación alfabética sin diacríticos y formateo multi-estilo.
+* **Catálogo de fuentes (`plantillas/nucleo/fuentes_comunes.py`):** ofrece `cargar_en_bibliografia(bib, *claves)` para registrar obras técnicas de referencia ya normalizadas directamente sobre una instancia de `Bibliografia` sin reescribir metadatos repetitivos.
+
+---
+
+- [Volver al Índice General](../00-indice-general.md)
+- [Volver al README](../../README.md)

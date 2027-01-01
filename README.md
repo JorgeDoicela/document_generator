@@ -151,6 +151,17 @@ Consulta la guía completa de harnesses, proveedores y seguridad de claves en [0
 | `./tareas estado [<materia>]` | Muestra tabla de avance y cobertura de rúbrica. |
 | `./tareas marcar <tarea> <estado>` | Actualiza el estado (`pendiente`, `lista`, `entregada`). |
 
+### Comandos de Desarrollo y Calidad (`Makefile`)
+
+| Comando | Descripción |
+|---|---|
+| `make setup` | Inicializa el entorno virtual (`.venv`), instala dependencias y prepara `.env`. |
+| `make test` | Ejecuta la suite de pruebas unitarias e integración (`python -m unittest`). |
+| `make lint` | Ejecuta análisis estático y de estilo con `ruff check plantillas tests examples`. |
+| `make typecheck` | Verifica consistencia estática de tipos con `mypy plantillas`. |
+| `make check-all` | Ejecuta `lint`, `typecheck`, `test` y `auditar` en secuencia. |
+| `make clean` | Elimina cachés y artefactos temporales (`__pycache__`, `.mypy_cache`, `.ruff_cache`, `*.egg-info`). |
+
 ---
 
 ## Estructura del Proyecto
@@ -189,7 +200,8 @@ La arquitectura interna, contratos del CLI, motores documentales y guías de inf
   - [01. Arquitectura y Modelo de Fichas](docs/01-arquitectura/01-vision-general-y-patrones.md)
   - [02. Motores Documentales, Temas y Componentes Visuales](docs/02-motores-documentales/00-arquitectura-motores-base.md)
   - [03. Especificación CLI y Auditoría Estática](docs/03-herramientas-y-cli/01-especificacion-cli-tareas.md)
-  - [04. Empaquetado PEP 621, Multiplataforma y Seguridad](docs/04-infraestructura-y-portabilidad/01-empaquetado-pep621-y-entornos.md)
+  - [04. Empaquetado PEP 621, Multiplataforma, Seguridad y CI/CD](docs/04-infraestructura-y-portabilidad/01-empaquetado-pep621-y-entornos.md)
+  - [05. Pruebas Unitarias, Cobertura y Pipeline CI/CD](docs/04-infraestructura-y-portabilidad/05-pruebas-y-ci-cd.md)
 
 ---
 

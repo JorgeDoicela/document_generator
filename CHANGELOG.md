@@ -2,6 +2,15 @@
 
 Todos los cambios relevantes de **document_generator** se documentan en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Añadido
+- Documentación técnica de backends científicos (`docs/02-motores-documentales/05-backends-cientificos-latex-typst.md`) y de la suite de pruebas, cobertura, ejemplos y CI/CD (`docs/04-infraestructura-y-portabilidad/05-pruebas-y-ci-cd.md`).
+- Cobertura documental completa de todos los símbolos públicos de `plantillas/`, variables de entorno, fachada lazy PEP 562, utilidades OpenXML y capa multiplataforma `plataforma.py`.
+
+### Corregido
+- Tipado estricto `ResultadoAuditoriaPdf(TypedDict)` en `plantillas/cli/servicio_pdf.py` para resolver los errores de `mypy` en `auditar_pdf_visual()`.
+
 ## [1.0.0] - 2026-11-28
 
 ### Añadido
